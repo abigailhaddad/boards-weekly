@@ -1,27 +1,32 @@
 # boards-weekly
 
-The "Board decisions this week" topic of the Federal Data Stories newsletter: every Friday, the decisions that six
-federal boards' Hugging Face mirrors first recorded in the past seven days. Code only; no model writes any of it.
+The weekly "Board decisions this week" topic of the Federal Data Stories newsletter: decisions newly recorded in the Hugging Face mirrors of several federal boards' websites. Written by code only.
 
-Boards and mirrors: MSPB, NLRB, CBCA, DOL ARB, HHS DAB (Board, ALJs, Medicare
-Appeals Council). How the list is made, in plain words: [methods/boards.md](methods/boards.md), shown on
-[data-stories.abigailhaddad.com/boards](https://data-stories.abigailhaddad.com/boards/#how).
+## Links
+
+- Datasets: [mspb-decisions](https://huggingface.co/datasets/abigailhaddad/mspb-decisions), [nlrb-decisions](https://huggingface.co/datasets/abigailhaddad/nlrb-decisions), [cbca-decisions](https://huggingface.co/datasets/abigailhaddad/cbca-decisions), [dol-arb-decisions](https://huggingface.co/datasets/abigailhaddad/dol-arb-decisions), [hhs-dab-decisions](https://huggingface.co/datasets/abigailhaddad/hhs-dab-decisions)
+- Newsletter topic and past editions: [data-stories.abigailhaddad.com/boards/](https://data-stories.abigailhaddad.com/boards/)
+- How the email is made: [data-stories.abigailhaddad.com/boards/#how](https://data-stories.abigailhaddad.com/boards/#how)
+- Sign up: [data-stories.abigailhaddad.com/#subscribe](https://data-stories.abigailhaddad.com/#subscribe)
+
+## How it works
+
+- Boards and mirrors: [src/boards_weekly/boards.py](src/boards_weekly/boards.py)
+- What counts as new: [src/boards_weekly/snapshot.py](src/boards_weekly/snapshot.py)
+- Whether each mirror refreshed: [src/boards_weekly/coverage.py](src/boards_weekly/coverage.py)
+- The email: [src/boards_weekly/digest.py](src/boards_weekly/digest.py), [src/boards_weekly/run.py](src/boards_weekly/run.py), sent through [topic-mail](https://github.com/abigailhaddad/topic-mail)
+- Independent recount: [checks/independent.py](checks/independent.py)
+- Schedule and send rules: [.github/workflows/weekly.yml](.github/workflows/weekly.yml)
+
+## Running locally
 
 ```bash
 pip install -e ".[test,check]"
-boards-weekly --out out                       # dry run for the last Friday-to-Friday week
-boards-weekly --end 2026-11-27T14:00:00Z      # a given week
+boards-weekly --out out                       # dry run for the latest week, sends nothing
 python checks/independent.py out/<week>.json  # recount with separate code
 pytest
 ```
 
-- `src/boards_weekly/boards.py`: each board's files, key column, and how a row becomes a line.
-- `snapshot.py`: "new" = key in the mirror's newest commit at or before the week's end, not in the newest at or
-  before its start. Backfill and rebuild guards.
-- `coverage.py`: whether each mirror's refresh job ran successfully during the week.
-- `digest.py`: the lead rule and the email.
-- `run.py`: CLI; sends through [topic-mail](https://github.com/abigailhaddad/topic-mail).
+## License
 
-The workflow (`.github/workflows/weekly.yml`) runs Fridays 14:00 UTC, builds the email, recounts it with
-`checks/independent.py`, then saves a Buttondown draft, or sends when the repository variable `SEND_ENABLED` is
-`true`. Real sends are saved to `posts/boards/` for the site.
+No license file. The decisions are public records of the boards.
