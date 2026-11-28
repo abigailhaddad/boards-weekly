@@ -44,7 +44,7 @@ def test_batch_needs_the_floor():
 
 def test_tier_order():
     ws = [week("nlrb", [item("nlrb", 6, "N")]), week("arb", [item("arb", 5, "R")]),
-          week("flra", [item("flra", 4, "F")]), week("dab", [item("dab", 3, "D")])]
+          week("dab", [item("dab", 3, "D")])]
     assert digest.pick_lead(ws)["tier"] == 3
 
 
@@ -71,9 +71,9 @@ def test_collapse_keeps_newest_file():
 
 
 def test_not_covered_is_named():
-    cov = dict(COVERED, flra={"covered": False, "reason": "its daily refresh is turned off"})
+    cov = dict(COVERED, cbca={"covered": False, "reason": "its daily refresh is turned off"})
     text, _ = digest.body([week("mspb", [item("mspb", None, "M")])], cov, END)
-    assert "Not covered this week: Federal Labor Relations Authority (its daily refresh is turned off)." in text
+    assert "Not covered this week: Civilian Board of Contract Appeals (its daily refresh is turned off)." in text
 
 
 def test_title_case():
@@ -110,3 +110,8 @@ def test_default_end_is_last_friday_1400():
     assert run.default_end(dt.datetime(2026, 11, 27, 14, 0, tzinfo=dt.timezone.utc)) == END
     assert run.default_end(dt.datetime(2026, 11, 30, 9, tzinfo=dt.timezone.utc)) == END
     assert run.edition(END) == "2026-11-23"
+
+
+def test_flra_is_left_out():
+    from boards_weekly.boards import BOARDS
+    assert "flra" not in {b.key for b in BOARDS}

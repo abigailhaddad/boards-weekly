@@ -3,7 +3,7 @@
 The "Board decisions this week" topic of the Federal Data Stories newsletter: every Friday, the decisions that six
 federal boards' Hugging Face mirrors first recorded in the past seven days. Code only; no model writes any of it.
 
-Boards and mirrors: MSPB, FLRA (Authority and Impasses Panel), NLRB, CBCA, DOL ARB, HHS DAB (Board, ALJs, Medicare
+Boards and mirrors: MSPB, NLRB, CBCA, DOL ARB, HHS DAB (Board, ALJs, Medicare
 Appeals Council). How the list is made, in plain words: [methods/boards.md](methods/boards.md), shown on
 [data-stories.abigailhaddad.com/boards](https://data-stories.abigailhaddad.com/boards/#how).
 

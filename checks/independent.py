@@ -17,8 +17,6 @@ import requests
 
 FILES = {  # board: (hf repo, [(file, key column)])
     "mspb": ("abigailhaddad/mspb-decisions", [("decisions.parquet", "id")]),
-    "flra": ("abigailhaddad/flra-decisions", [("authority_decisions.parquet", "html_url"),
-                                              ("fsip_decisions.parquet", "html_url")]),
     "nlrb": ("abigailhaddad/nlrb-decisions", [("decisions.parquet", "record_id")]),
     "cbca": ("abigailhaddad/cbca-decisions", [("data/decisions.parquet", "id")]),
     "arb": ("abigailhaddad/dol-arb-decisions", [("decisions.parquet", "decision_id")]),
