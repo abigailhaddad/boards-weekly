@@ -4,7 +4,7 @@ The weekly "Board decisions this week" topic of the Federal Data Stories newslet
 
 ## Links
 
-- Datasets: [mspb-decisions](https://huggingface.co/datasets/abigailhaddad/mspb-decisions), [nlrb-decisions](https://huggingface.co/datasets/abigailhaddad/nlrb-decisions), [cbca-decisions](https://huggingface.co/datasets/abigailhaddad/cbca-decisions), [dol-arb-decisions](https://huggingface.co/datasets/abigailhaddad/dol-arb-decisions), [hhs-dab-decisions](https://huggingface.co/datasets/abigailhaddad/hhs-dab-decisions)
+- Datasets: [mspb-decisions](https://huggingface.co/datasets/abigailhaddad/mspb-decisions), [flra-decisions](https://huggingface.co/datasets/abigailhaddad/flra-decisions), [nlrb-decisions](https://huggingface.co/datasets/abigailhaddad/nlrb-decisions), [cbca-decisions](https://huggingface.co/datasets/abigailhaddad/cbca-decisions), [dol-arb-decisions](https://huggingface.co/datasets/abigailhaddad/dol-arb-decisions), [hhs-dab-decisions](https://huggingface.co/datasets/abigailhaddad/hhs-dab-decisions)
 - Newsletter topic and past editions: [data-stories.abigailhaddad.com/boards/](https://data-stories.abigailhaddad.com/boards/)
 - How the email is made: [data-stories.abigailhaddad.com/boards/#how](https://data-stories.abigailhaddad.com/boards/#how)
 - Sign up: [data-stories.abigailhaddad.com/#subscribe](https://data-stories.abigailhaddad.com/#subscribe)

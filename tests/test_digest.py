@@ -44,7 +44,7 @@ def test_batch_needs_the_floor():
 
 def test_tier_order():
     ws = [week("nlrb", [item("nlrb", 6, "N")]), week("arb", [item("arb", 5, "R")]),
-          week("dab", [item("dab", 3, "D")])]
+          week("flra", [item("flra", 4, "F")]), week("dab", [item("dab", 3, "D")])]
     assert digest.pick_lead(ws)["tier"] == 3
 
 
@@ -112,6 +112,7 @@ def test_default_end_is_last_friday_1400():
     assert run.edition(END) == "2026-11-23"
 
 
-def test_flra_is_left_out():
-    from boards_weekly.boards import BOARDS
-    assert "flra" not in {b.key for b in BOARDS}
+def test_flra_is_included():
+    from boards_weekly.boards import BY_KEY
+    assert BY_KEY["flra"].hf_repo == "abigailhaddad/flra-decisions"
+    assert digest.TIER_PHRASE[4][0] == "an FLRA Authority decision"

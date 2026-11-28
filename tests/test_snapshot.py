@@ -35,6 +35,23 @@ def test_rebuilt_file_lists_nothing(monkeypatch):
     assert w.items == [] and w.files[0].rebuilt and w.files[0].removed == 100
 
 
+def test_file_missing_at_start_with_its_whole_history_is_rebuilt(monkeypatch):
+    """A mirror that comes back (FLRA, 2026-11-28) with a file that wasn't there at the start must not list
+    its whole history as new."""
+    ids = [f"h{i}" for i in range(snapshot.REBUILD_MAX + 1)]
+    patch(monkeypatch, arb_df([]), arb_df(ids))
+    monkeypatch.setattr(snapshot, "file_exists", lambda repo, rev, path: rev == "c2")
+    w = snapshot.board_week(BY_KEY["arb"], START, END)
+    assert w.items == [] and w.files[0].rebuilt and w.files[0].rows_before == 0
+
+
+def test_new_file_with_a_few_rows_is_listed(monkeypatch):
+    patch(monkeypatch, arb_df([]), arb_df(["a", "b"]))
+    monkeypatch.setattr(snapshot, "file_exists", lambda repo, rev, path: rev == "c2")
+    w = snapshot.board_week(BY_KEY["arb"], START, END)
+    assert [i.key for i in w.items] == ["a", "b"] and not w.files[0].rebuilt
+
+
 def test_no_commit_in_window(monkeypatch):
     monkeypatch.setattr(snapshot, "commits", lambda repo: [("c1", dt.datetime(2026, 11, 16, tzinfo=UTC))])
     w = snapshot.board_week(BY_KEY["arb"], START, END)

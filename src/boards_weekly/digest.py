@@ -5,7 +5,7 @@ The lead is picked by a fixed rule, in this order:
 1. a precedential MSPB decision (MSPB issues few, and they bind its judges);
 2. an unusually large batch: a board with at least BATCH_MIN listed decisions and at least BATCH_RATIO times its
    typical week (decisions dated in the 26 weeks before the window, divided by 26);
-3. a Board-level decision, by tier: CBCA full-Board, HHS DAB Appellate Division, DOL ARB,
+3. a Board-level decision, by tier: CBCA full-Board, HHS DAB Appellate Division, FLRA Authority, DOL ARB,
    NLRB published Board decision;
 4. otherwise, the boards with new decisions, named.
 
@@ -32,7 +32,7 @@ TIER_PHRASE = {  # tier: (one, several)
         "full-Board decisions from the Civilian Board of Contract Appeals, including"),
     3: ("a decision of the HHS Departmental Appeals Board's Appellate Division",
         "decisions of the HHS Departmental Appeals Board's Appellate Division, including"),
-    # 4 was FLRA Authority; FLRA is left out (see boards.py)
+    4: ("an FLRA Authority decision", "FLRA Authority decisions, including"),
     5: ("a decision of the Labor Department's Administrative Review Board",
         "decisions of the Labor Department's Administrative Review Board, including"),
     6: ("a published NLRB Board decision", "published NLRB Board decisions, including"),

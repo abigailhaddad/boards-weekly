@@ -8,7 +8,8 @@ Consecutive windows share a boundary, so a decision is counted in exactly one we
 Two guards keep a rebuilt or backfilled mirror from flooding an email:
 
 - if decisions disappeared from a file (more than REBUILD_SHARE of the earlier file) or the file grew by more
-  than REBUILD_MAX rows, the file is treated as rebuilt: nothing from it is listed, and the email says so;
+  than REBUILD_MAX rows (including a file that wasn't there at the start), the file is treated as rebuilt:
+  nothing from it is listed, and the email says so;
 - a new decision dated more than BACKFILL_DAYS before the window starts is a backfill, not news: it is counted
   in the email's one-line note on older additions, not listed.
 """
@@ -102,7 +103,9 @@ def board_week(board: Board, start: dt.datetime, end: dt.datetime) -> BoardWeek:
                       removed=len(before_keys - now_keys))
         new = now[~now[src.key].isin(before_keys)]
         fd.new_keys = sorted(map(str, new[src.key]))
-        fd.rebuilt = bool(before_keys) and (fd.removed > REBUILD_SHARE * len(before_keys) or len(new) > REBUILD_MAX)
+        # A file missing at the start of the window counts too: a mirror that returns with its whole history in
+        # a new file would otherwise list every decision as new.
+        fd.rebuilt = fd.removed > REBUILD_SHARE * len(before_keys) or len(new) > REBUILD_MAX
         bw.files.append(fd)
         if fd.rebuilt:
             continue
