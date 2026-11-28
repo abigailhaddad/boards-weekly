@@ -60,7 +60,9 @@ def test_lead_has_at_most_one_number_and_no_counts_in_subject_or_headings():
     for h in re.findall(r"^\*\*?[^*\n]+\*\*?$", text, flags=re.M):
         assert not re.search(r"\d", h), h
     assert not re.search(r"\d", digest.subject(END).replace("Nov 27", ""))
-    assert text.rstrip().endswith("#how)")
+    assert text.rstrip().splitlines()[-1] == digest.FOOTER   # one footer line, last
+    assert digest.FOOTER == ("[How this is made](https://data-stories.abigailhaddad.com/boards/#how) · "
+                             "[Code](https://github.com/abigailhaddad/boards-weekly)")
 
 
 def test_collapse_keeps_newest_file():

@@ -23,6 +23,8 @@ from .snapshot import BoardWeek
 BATCH_MIN = 10
 BATCH_RATIO = 3.0
 HUB = "https://data-stories.abigailhaddad.com/boards/"
+REPO = "https://github.com/abigailhaddad/boards-weekly"
+FOOTER = f"[How this is made]({HUB}#how) · [Code]({REPO})"
 NUMBER_WORDS = {2: "two", 3: "three", 4: "four", 5: "five", 6: "six", 7: "seven", 8: "eight", 9: "nine"}
 
 TIER_PHRASE = {  # tier: (one, several)
@@ -143,7 +145,7 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
         notes.append("Not covered this week: " + "; ".join(gaps) + ".")
     if notes:
         parts.append("\n\n".join(notes))
-    parts.append(f"How this list is made: [data-stories.abigailhaddad.com/boards]({HUB}#how)")
+    parts.append(FOOTER)
     return "\n\n".join(p for p in parts if p), lead
 
 
