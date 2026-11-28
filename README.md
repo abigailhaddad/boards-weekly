@@ -29,4 +29,4 @@ pytest
 
 ## License
 
-No license file. The decisions are public records of the boards.
+Code: MIT ([LICENSE](LICENSE)). The decisions are public records of the boards.
