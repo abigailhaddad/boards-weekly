@@ -1,4 +1,4 @@
-"""Build (and optionally send) the weekly "Board decisions this week" email.
+"""Build (and optionally send) this topic's weekly email (topic name and wording: text.yaml).
 
     boards-weekly --mode dry-run --out out/
     boards-weekly --end 2026-11-27T14:00:00Z --mode draft --example --preview-to you@example.com
@@ -22,8 +22,8 @@ from pathlib import Path
 from . import coverage, digest, posts
 from .boards import BOARDS
 from .snapshot import board_week
+from .text import TOPIC, t
 
-TOPIC = "Board decisions this week"
 SLUG = "boards"
 SCHEDULE_WEEKDAY, SCHEDULE_HOUR = 4, 14  # Friday 14:00 UTC
 
@@ -36,8 +36,8 @@ def default_end(now: dt.datetime) -> dt.datetime:
 
 
 def parse_time(s: str) -> dt.datetime:
-    t = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
-    return t if t.tzinfo else t.replace(tzinfo=dt.timezone.utc)
+    x = dt.datetime.fromisoformat(s.replace("Z", "+00:00"))
+    return x if x.tzinfo else x.replace(tzinfo=dt.timezone.utc)
 
 
 def edition(end: dt.datetime) -> str:
@@ -55,7 +55,7 @@ def build(end: dt.datetime, boards=BOARDS) -> dict:
             weeks.append(board_week(b, start, end))
         except Exception as exc:  # one unreadable mirror shouldn't stop the others; the email names it
             from .snapshot import BoardWeek
-            weeks.append(BoardWeek(b, problem=f"its mirror couldn't be read ({type(exc).__name__})"))
+            weeks.append(BoardWeek(b, problem=t("problem_unreadable", error=type(exc).__name__)))
             print(f"{b.key}: {exc!r}", file=sys.stderr)
     meta = {
         "topic": TOPIC, "edition": edition(end), "window_start": start.isoformat(), "window_end": end.isoformat(),
@@ -112,7 +112,7 @@ def main(argv=None) -> int:
         a.mode = "draft"
     if a.mode != "dry-run" or a.check_buttondown:
         from topic_mail import send
-        subj = ("[Example] " if a.example else "") + e["subject"]
+        subj = (t("example_prefix") if a.example else "") + e["subject"]
         ed = e["meta"]["edition"] + ("-example" if a.example else "")
         r = send(TOPIC, subj[:250], e["body"], edition=ed, mode=a.mode, preview_to=a.preview_to or None)
         print(json.dumps({"topic": TOPIC, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))

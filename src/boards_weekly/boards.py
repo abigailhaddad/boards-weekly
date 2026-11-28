@@ -15,12 +15,14 @@ from typing import Callable
 
 import pandas as pd
 
+from .text import TEXT, t
+
 
 @dataclass
 class Item:
     """One decision, as shown in the email."""
     board: str           # Board.key
-    section: str         # sub-heading within the board, e.g. "Precedential decisions"
+    section: str         # sub-heading within the board (text.yaml)
     title: str           # case name, or the decision's number when the mirror has no name
     url: str
     details: list[str]   # short facts after the title, in order, each straight from a field
@@ -101,12 +103,12 @@ def mspb_items(df: pd.DataFrame) -> list[Item]:
         prec = r.type == "precedential"
         name = clean(r.appellant)
         agency = clean(r.agency)
-        title = f"{name} v. {agency}" if name and agency else (name or clean(r.docket) or clean(r.file))
+        title = t("case_title", party=name, agency=agency) if name and agency else (name or clean(r.docket) or clean(r.file))
         # a bare case-type code (e.g. "3443") says nothing the docket number doesn't; leave it out
         kind = "" if clean(r.case_kind) in ("", "(unknown)") or clean(r.case_kind).isdigit() else clean(r.case_kind)
         out.append(Item(
             board="mspb",
-            section="Precedential decisions" if prec else "Nonprecedential decisions",
+            section=TEXT["mspb_precedential"] if prec else TEXT["mspb_nonprecedential"],
             title=title, url=clean(r.url), key=clean(r.id), date=to_date(r.date),
             details=join(r.decision_number if prec else "", r.docket, kind, r.order_kind),
             tier=1 if prec else None,
@@ -117,8 +119,7 @@ def mspb_items(df: pd.DataFrame) -> list[Item]:
 
 # ---------- FLRA ----------
 
-FLRA_CASE_TYPES = {"AR": "arbitration exceptions", "NG": "negotiability", "CA": "unfair labor practice",
-                   "CO": "unfair labor practice", "RP": "representation"}
+FLRA_CASE_TYPES = TEXT["flra_case_types"]
 
 
 def flra_case_type(case_number: str) -> str:
@@ -130,17 +131,17 @@ def flra_authority_items(df: pd.DataFrame) -> list[Item]:
     out = []
     for r in df.itertuples(index=False):
         out.append(Item(
-            board="flra", section="Authority decisions",
+            board="flra", section=TEXT["flra_authority"],
             title=clean(r.parties_or_detail) or clean(r.citation), url=clean(r.html_url), key=clean(r.html_url),
             date=to_date(r.issuance_date),
             details=join(r.citation, r.case_number, flra_case_type(clean(r.case_number)),
-                         f"arbitrator {clean(r.arbitrator)}" if clean(r.arbitrator) else ""),
+                         t("arbitrator", name=clean(r.arbitrator)) if clean(r.arbitrator) else ""),
             tier=4))
     return out
 
 
 def flra_fsip_items(df: pd.DataFrame) -> list[Item]:
-    return [Item(board="flra", section="Federal Service Impasses Panel decisions",
+    return [Item(board="flra", section=TEXT["flra_fsip"],
                  title=title_case(clean(r.parties)) or clean(r.case_number), url=clean(r.html_url), key=clean(r.html_url),
                  date=to_date(r.issuance_date), details=join(r.case_number))
             for r in df.itertuples(index=False)]
@@ -148,8 +149,7 @@ def flra_fsip_items(df: pd.DataFrame) -> list[Item]:
 
 # ---------- NLRB ----------
 
-NLRB_SECTIONS = {"board": "Board decisions (published)", "unpublished": "Board decisions (unpublished)",
-                 "alj": "Administrative law judge decisions"}
+NLRB_SECTIONS = TEXT["nlrb_sections"]
 
 
 def nlrb_items(df: pd.DataFrame) -> list[Item]:
@@ -157,7 +157,7 @@ def nlrb_items(df: pd.DataFrame) -> list[Item]:
     for r in df.itertuples(index=False):
         listing = clean(r.listing)
         details = join(r.citation, r.case_number) if listing == "board" else \
-            join(r.case_number, r.jd_number, f"Judge {title_case(clean(r.judge))}" if clean(r.judge) else "") if listing == "alj" else \
+            join(r.case_number, r.jd_number, t("judge", name=title_case(clean(r.judge))) if clean(r.judge) else "") if listing == "alj" else \
             join(r.case_number)
         out.append(Item(
             board="nlrb", section=NLRB_SECTIONS.get(listing, clean(r.listing_title) or listing),
@@ -176,26 +176,19 @@ def cbca_items(df: pd.DataFrame) -> list[Item]:
         dtype = clean(r.decision_type)
         full = "full board" in dtype.lower()
         party, agency = clean(r.party), title_case(clean(r.agency))
-        title = f"{party} v. {agency}" if party and agency else (party or clean(r.case_number))
+        title = t("case_title", party=party, agency=agency) if party and agency else (party or clean(r.case_number))
         out.append(Item(
-            board="cbca", section="Decisions",
+            board="cbca", section=TEXT["cbca_section"],
             title=title, url=clean(r.decision_url), key=clean(r.id), date=to_date(r.decision_date),
-            details=join(r.case_number, r.case_type, dtype, f"Judge {title_case(clean(r.judge))}" if clean(r.judge) else ""),
+            details=join(r.case_number, r.case_type, dtype, t("judge", name=title_case(clean(r.judge))) if clean(r.judge) else ""),
             tier=2 if full else None, order=0 if full else 1))
     return out
 
 
 # ---------- DOL ARB ----------
 
-# DOL Office of Administrative Law Judges case-type codes used in ARB file names, spelled out.
-# Only codes whose meaning is certain are listed; any other code is shown as it is.
-ARB_PROGRAMS = {
-    "AIR": "AIR21 whistleblower", "STA": "STAA whistleblower", "FRS": "FRSA whistleblower",
-    "SOX": "Sarbanes-Oxley whistleblower", "ERA": "ERA whistleblower", "NTS": "NTSSA whistleblower",
-    "PSI": "Pipeline Safety whistleblower", "ACA": "Affordable Care Act whistleblower",
-    "CFP": "Consumer Financial Protection Act whistleblower", "DBA": "Davis-Bacon Act", "SCA": "Service Contract Act",
-    "LCA": "H-1B (labor condition application)",
-}
+# DOL Office of Administrative Law Judges case-type codes used in ARB file names, spelled out (text.yaml).
+ARB_PROGRAMS = TEXT["arb_programs"]
 
 
 def arb_items(df: pd.DataFrame) -> list[Item]:
@@ -203,10 +196,10 @@ def arb_items(df: pd.DataFrame) -> list[Item]:
     for r in df.itertuples(index=False):
         prog = clean(r.program)
         out.append(Item(
-            board="arb", section="Decisions",
+            board="arb", section=TEXT["arb_section"],
             title=clean(r.case_name) or clean(r.decision_id), url=clean(r.url), key=clean(r.decision_id),
             date=to_date(r.decision_date),
-            details=join(f"ARB No. {clean(r.arb_numbers)}" if clean(r.arb_numbers) else "",
+            details=join(t("arb_number", number=clean(r.arb_numbers)) if clean(r.arb_numbers) else "",
                          ARB_PROGRAMS.get(prog, prog), r.decision_title),
             tier=5 if clean(r.issued_by) == "ARB" else None))
     return out
@@ -214,9 +207,8 @@ def arb_items(df: pd.DataFrame) -> list[Item]:
 
 # ---------- HHS DAB ----------
 
-DAB_SECTIONS = {"dab": "Board (Appellate Division) decisions", "alj": "Administrative law judge decisions",
-                "council": "Medicare Appeals Council decisions"}
-DAB_PREFIX = {"dab": "DAB No. ", "alj": "", "council": ""}
+DAB_SECTIONS = TEXT["dab_sections"]
+DAB_PREFIX = TEXT["dab_prefix"]
 
 
 def dab_items(df: pd.DataFrame) -> list[Item]:
@@ -230,47 +222,48 @@ def dab_items(df: pd.DataFrame) -> list[Item]:
             title=(DAB_PREFIX.get(corpus, "") + no) if no else clean(r.id), url=clean(r.source_url), key=clean(r.id),
             date=to_date(r.decision_date),
             details=join(r.tribunal if corpus == "council" else "",
-                         f"respondent {clean(r.respondent)}" if clean(r.respondent) else "",
-                         ("outcome: " + ", ".join(disp)) if disp else ""),
+                         t("respondent", name=clean(r.respondent)) if clean(r.respondent) else "",
+                         t("outcome", outcomes=", ".join(disp)) if disp else ""),
             tier=3 if corpus == "dab" else None, order={"dab": 0, "council": 1, "alj": 2}.get(corpus, 3)))
     return out
 
 
+NAMES = TEXT["boards"]   # each board's name (its heading) and short name
 DAB_COLS = ("id", "corpus", "decision_no", "decision_date", "tribunal", "respondent", "dispositions", "source_url")
 
 BOARDS: tuple[Board, ...] = (
-    Board("mspb", "Merit Systems Protection Board", "MSPB", "abigailhaddad/mspb-decisions",
+    Board("mspb", NAMES["mspb"]["name"], NAMES["mspb"]["short"], "abigailhaddad/mspb-decisions",
           (Source("decisions.parquet", "id", "date",
                   ("id", "file", "type", "date", "docket", "case_kind", "appellant", "agency", "order_kind", "decision_number",
                    "url"),
                   mspb_items),),
           "abigailhaddad/mspb-decisions", "refresh.yml", "https://www.mspb.gov/decisions/nonprecdec.htm"),
-    Board("flra", "Federal Labor Relations Authority", "FLRA", "abigailhaddad/flra-decisions",
+    Board("flra", NAMES["flra"]["name"], NAMES["flra"]["short"], "abigailhaddad/flra-decisions",
           (Source("authority_decisions.parquet", "html_url", "issuance_date",
                   ("citation", "issuance_date", "case_number", "arbitrator", "parties_or_detail", "html_url"),
                   flra_authority_items),
            Source("fsip_decisions.parquet", "html_url", "issuance_date", ("case_number", "issuance_date", "parties", "html_url"),
                   flra_fsip_items)),
           "abigailhaddad/flra-decisions", "refresh.yml", "https://www.flra.gov/decisions/authority-decisions"),
-    Board("nlrb", "National Labor Relations Board", "NLRB", "abigailhaddad/nlrb-decisions",
+    Board("nlrb", NAMES["nlrb"]["name"], NAMES["nlrb"]["short"], "abigailhaddad/nlrb-decisions",
           (Source("decisions.parquet", "record_id", "issuance_date",
                   ("record_id", "listing", "listing_title", "citation", "case_name", "case_number", "issuance_date",
                    "jd_number", "judge", "document_url"),
                   nlrb_items),),
           "abigailhaddad/nlrb-decisions", "refresh.yml", "https://www.nlrb.gov/cases-decisions/decisions"),
-    Board("cbca", "Civilian Board of Contract Appeals", "CBCA", "abigailhaddad/cbca-decisions",
+    Board("cbca", NAMES["cbca"]["name"], NAMES["cbca"]["short"], "abigailhaddad/cbca-decisions",
           (Source("data/decisions.parquet", "id", "decision_date",
                   ("id", "case_type", "case_number", "party", "judge", "decision_type", "decision_date", "agency",
                    "decision_url"),
                   cbca_items),),
           "abigailhaddad/cbca-decisions", "refresh.yml", "https://www.cbca.gov/decisions/"),
-    Board("arb", "Department of Labor Administrative Review Board", "DOL ARB", "abigailhaddad/dol-arb-decisions",
+    Board("arb", NAMES["arb"]["name"], NAMES["arb"]["short"], "abigailhaddad/dol-arb-decisions",
           (Source("decisions.parquet", "decision_id", "decision_date",
                   ("decision_id", "decision_date", "issued_by", "decision_title", "case_name", "arb_numbers", "program",
                    "url"),
                   arb_items),),
           "abigailhaddad/dol-arb-decisions", "refresh.yml", "https://www.dol.gov/agencies/oalj/topics/libraries/LIBARB"),
-    Board("dab", "HHS Departmental Appeals Board", "HHS DAB", "abigailhaddad/hhs-dab-decisions",
+    Board("dab", NAMES["dab"]["name"], NAMES["dab"]["short"], "abigailhaddad/hhs-dab-decisions",
           (Source("dab.parquet", "id", "decision_date", DAB_COLS, dab_items),
            Source("council.parquet", "id", "decision_date", DAB_COLS, dab_items),
            Source("alj.parquet", "id", "decision_date", DAB_COLS, dab_items)),

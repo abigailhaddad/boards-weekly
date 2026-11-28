@@ -15,6 +15,7 @@ The weekly "Board decisions this week" topic of the Federal Data Stories newslet
 - What counts as new: [src/boards_weekly/snapshot.py](src/boards_weekly/snapshot.py)
 - Whether each mirror refreshed: [src/boards_weekly/coverage.py](src/boards_weekly/coverage.py)
 - The email: [src/boards_weekly/digest.py](src/boards_weekly/digest.py), [src/boards_weekly/run.py](src/boards_weekly/run.py), sent through [topic-mail](https://github.com/abigailhaddad/topic-mail)
+- Email wording (topic name, subject, board names, headings, labels, every sentence): [src/boards_weekly/text.yaml](src/boards_weekly/text.yaml)
 - Independent recount: [checks/independent.py](checks/independent.py)
 - Schedule and send rules: [.github/workflows/weekly.yml](.github/workflows/weekly.yml)
 

@@ -1,0 +1,107 @@
+# Every word a reader sees from boards_weekly, in one place: the weekly email (and its post on
+# data-stories.abigailhaddad.com), including the board names, section headings and the labels put before a field.
+# Code decides what to show and fills the {placeholders}; edit the words here only. Values copied from a mirror's
+# fields (case names, docket numbers, a board's own list titles) are not here.
+#
+# topic     the Buttondown tag, exactly; also the post's front-matter topic
+# hub_url   this topic's page on the hub (the footer links to its #how)
+# repo_url  this repo
+
+topic: Board decisions this week
+hub_url: https://data-stories.abigailhaddad.com/boards/
+repo_url: https://github.com/abigailhaddad/boards-weekly
+
+text:
+  subject: "Board decisions: week ending {date}"
+  example_prefix: "[Example] "
+  footer: "[How this is made]({hub}#how) · [Code]({repo})"
+  and: " and "
+  the_board: "the {name}"
+  number_words: {2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine}
+  no_date: date not given
+
+  # The lead. tier_phrase is [one decision, several decisions] for each lead tier (digest.py's docstring has the
+  # order).
+  tier_phrase:
+    1: [a precedential decision from the Merit Systems Protection Board,
+        "precedential decisions from the Merit Systems Protection Board, including"]
+    2: [a full-Board decision from the Civilian Board of Contract Appeals,
+        "full-Board decisions from the Civilian Board of Contract Appeals, including"]
+    3: [a decision of the HHS Departmental Appeals Board's Appellate Division,
+        "decisions of the HHS Departmental Appeals Board's Appellate Division, including"]
+    4: [an FLRA Authority decision, "FLRA Authority decisions, including"]
+    5: [a decision of the Labor Department's Administrative Review Board,
+        "decisions of the Labor Department's Administrative Review Board, including"]
+    6: [a published NLRB Board decision, "published NLRB Board decisions, including"]
+  lead_one: "New this week: {phrase}, [{title}]({url}){cite}."
+  lead_several: "New this week: {n} {phrase} [{title}]({url}){cite}."
+  batch_about: "about {n} times"
+  batch_many: many times
+  lead_batch: "More decisions than usual from the {board} this week, {times} a typical week."
+  lead_list: "New this week: decisions from {boards}."
+
+  more_line: "- Plus {n} more: [the board's list]({url})"
+  note_backfill: "Also added to the mirrors this week but dated more than a year earlier, so not listed: {items}."
+  note_rebuilt: "Rebuilt this week, so new decisions aren't listed: {boards}."
+  note_not_covered: "Not covered this week: {gaps}."
+  problem_unreadable: "its mirror couldn't be read ({error})"
+  reason_unreadable: "couldn't read its refresh history ({error})"
+  reason_off: its daily refresh is turned off
+  reason_failed: its refresh hasn't succeeded this week
+  reason_last_success: "; last successful refresh {date}"
+
+  # Each board: name (its heading) and short (in the notes).
+  boards:
+    mspb: {name: Merit Systems Protection Board, short: MSPB}
+    flra: {name: Federal Labor Relations Authority, short: FLRA}
+    nlrb: {name: National Labor Relations Board, short: NLRB}
+    cbca: {name: Civilian Board of Contract Appeals, short: CBCA}
+    arb: {name: Department of Labor Administrative Review Board, short: DOL ARB}
+    dab: {name: HHS Departmental Appeals Board, short: HHS DAB}
+
+  # Section headings within a board.
+  mspb_precedential: Precedential decisions
+  mspb_nonprecedential: Nonprecedential decisions
+  flra_authority: Authority decisions
+  flra_fsip: Federal Service Impasses Panel decisions
+  nlrb_sections:
+    board: Board decisions (published)
+    unpublished: Board decisions (unpublished)
+    alj: Administrative law judge decisions
+  cbca_section: Decisions
+  arb_section: Decisions
+  dab_sections:
+    dab: Board (Appellate Division) decisions
+    alj: Administrative law judge decisions
+    council: Medicare Appeals Council decisions
+
+  # Titles and the labels put before a field.
+  case_title: "{party} v. {agency}"
+  judge: "Judge {name}"
+  arbitrator: "arbitrator {name}"
+  arb_number: "ARB No. {number}"
+  respondent: "respondent {name}"
+  outcome: "outcome: {outcomes}"
+  dab_prefix: {dab: "DAB No. ", alj: "", council: ""}
+
+  # Case-type codes spelled out. FLRA: the letters in a case number. DOL ARB: Office of Administrative Law Judges
+  # codes in ARB file names; only codes whose meaning is certain are listed, any other code is shown as it is.
+  flra_case_types:
+    AR: arbitration exceptions
+    NG: negotiability
+    CA: unfair labor practice
+    CO: unfair labor practice
+    RP: representation
+  arb_programs:
+    AIR: AIR21 whistleblower
+    STA: STAA whistleblower
+    FRS: FRSA whistleblower
+    SOX: Sarbanes-Oxley whistleblower
+    ERA: ERA whistleblower
+    NTS: NTSSA whistleblower
+    PSI: Pipeline Safety whistleblower
+    ACA: Affordable Care Act whistleblower
+    CFP: Consumer Financial Protection Act whistleblower
+    DBA: Davis-Bacon Act
+    SCA: Service Contract Act
+    LCA: H-1B (labor condition application)
