@@ -1,0 +1,29 @@
+[project]
+name = "boards-weekly"
+version = "0.1.0"
+description = "Weekly email of new decisions from federal boards (MSPB, FLRA, NLRB, CBCA, DOL ARB, HHS DAB), for the Federal Data Stories newsletter"
+requires-python = ">=3.11"
+dependencies = [
+    "huggingface_hub>=0.26",
+    "pandas>=2.2",
+    "pyarrow>=16",
+    "requests>=2.31",
+    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@dcd7fd5",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8"]
+check = ["duckdb>=1.1"]
+
+[project.scripts]
+boards-weekly = "boards_weekly.run:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.metadata]
+allow-direct-references = true   # topic-mail installs from its git repo at a pinned commit
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/boards_weekly"]
