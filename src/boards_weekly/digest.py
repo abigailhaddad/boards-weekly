@@ -10,7 +10,8 @@ The lead is picked by a fixed rule, in this order:
 4. otherwise, the boards with new decisions, named.
 
 Within a tier, the decision with the latest date leads (ties: alphabetical by title); it is not listed again
-below. The lead has at most one number. Subjects and headings have none.
+below. The lead sits under a "Top item" heading (rules 1-3; rule 4 is an opening line with no heading). The
+lead has at most one number. Subjects and headings have none.
 
 Each decision's link text is its short identifier (citation, docket or case number), never its case name.
 A board marked quiet_when_stale (FLRA) whose refresh didn't succeed this week isn't named as not covered.
@@ -125,7 +126,9 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
         w.items = collapse(w.items)
     shown = [w for w in weeks if w.items]
     lead = pick_lead(shown)
-    parts = [lead_text(lead, ref)]
+    # "Top item" heads a lead that is one decision or one board's batch; a lead that only names the boards with
+    # new decisions is an opening line, not an item, so it gets no heading.
+    parts = ([t("top_item")] if lead["kind"] in ("tier", "batch") else []) + [lead_text(lead, ref)]
     top = lead_top(lead)
     first = lead.get("board") or (top.board if top else None)
     order = sorted(shown, key=lambda w: (w.board.key != first, [b.key for b in BOARDS].index(w.board.key)))

@@ -55,7 +55,8 @@ def test_lead_has_at_most_one_number_and_no_counts_in_subject_or_headings():
                         item("mspb", 1, "Jones v. Navy", details=("2026 MSPB 13",))]),
           week("nlrb", [item("nlrb", 6, f"Co {i}", section="Board decisions (published)") for i in range(3)])]
     text, lead = digest.body(ws, COVERED, END)
-    first = text.split("\n\n")[0]
+    assert text.startswith("## Top item\n\n")
+    first = text.split("\n\n")[1]
     stripped = re.sub(r"\]\([^)]*\)", "]", first)          # links
     stripped = re.sub(r"\d{4} MSPB \d+", "", stripped)       # the citation of the decision named
     assert len(re.findall(r"\d+", stripped)) <= 1, first
@@ -147,7 +148,7 @@ def test_lead_decision_is_not_listed_again():
     lead.cite = "2026 MSPB 11"
     other = item("mspb", None, "Jeffrey Joles v. DHS", section="Nonprecedential decisions")
     text, _ = digest.body([week("mspb", [lead, other]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
-    assert text.count(lead.url) == 1 and text.split("\n\n")[0].count(lead.url) == 1
+    assert text.count(lead.url) == 1 and text.split("\n\n")[1].count(lead.url) == 1
     assert "Jeffrey Joles" in text and "**Merit Systems Protection Board**" in text
     # a board whose only decision is the lead gets no heading
     text, _ = digest.body([week("mspb", [lead]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
@@ -168,3 +169,16 @@ def test_flra_not_refreshed_is_left_out_of_the_email_but_logged(monkeypatch, cap
     err = capsys.readouterr().err
     assert "WARNING flra: mirror not refreshed this week" in err and "left out of the email" in err
     assert e["meta"]["boards"]["flra"]["coverage"]["covered"] is False
+
+
+def test_top_item_heads_a_decision_or_batch_lead_only():
+    lead = item("mspb", 1, "Hinton v. Agriculture", details=("2026 MSPB 11",))
+    text, _ = digest.body([week("mspb", [lead]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
+    paras = text.split("\n\n")
+    assert paras[0] == "## Top item" and paras[1].startswith("New this week: a precedential decision")
+    assert text.count("## Top item") == 1
+    many = [item("arb", None, f"case {i}") for i in range(12)]
+    text, _ = digest.body([week("arb", many, typical=2.0)], COVERED, END)
+    assert text.split("\n\n")[0] == "## Top item" and text.split("\n\n")[1].startswith("More decisions than usual")
+    text, _ = digest.body([week("mspb", [item("mspb", None, "M")])], COVERED, END)   # list lead: no heading
+    assert "Top item" not in text and text.startswith("New this week: decisions from")
