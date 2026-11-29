@@ -137,7 +137,7 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
         rest = [it for it in w.items if it is not top]   # the lead's decision isn't listed again
         if not rest:
             continue
-        parts.append(f"**{b.name}**")
+        parts.append(f"## {b.name}")
         items = sorted(rest, key=lambda it: ([s for s in section_order(rest)].index(it.section), sort_key(it)))
         for section, group in groupby(items, key=lambda it: it.section):
             group = list(group)

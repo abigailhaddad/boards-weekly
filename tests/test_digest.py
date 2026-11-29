@@ -149,10 +149,10 @@ def test_lead_decision_is_not_listed_again():
     other = item("mspb", None, "Jeffrey Joles v. DHS", section="Nonprecedential decisions")
     text, _ = digest.body([week("mspb", [lead, other]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
     assert text.count(lead.url) == 1 and text.split("\n\n")[1].count(lead.url) == 1
-    assert "Jeffrey Joles" in text and "**Merit Systems Protection Board**" in text
+    assert "Jeffrey Joles" in text and "## Merit Systems Protection Board" in text
     # a board whose only decision is the lead gets no heading
     text, _ = digest.body([week("mspb", [lead]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
-    assert "**Merit Systems Protection Board**" not in text and text.count(lead.url) == 1
+    assert "## Merit Systems Protection Board" not in text and text.count(lead.url) == 1
 
 
 def test_flra_not_refreshed_is_left_out_of_the_email_but_logged(monkeypatch, capsys):
