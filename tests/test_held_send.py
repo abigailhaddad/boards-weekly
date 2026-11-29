@@ -1,0 +1,38 @@
+"""A send held as a draft because no board's mirror was refreshed still saves the draft, then exits 2 so the
+scheduled run goes red and the notify job opens an issue. Drafts, dry runs and covered sends exit 0."""
+import sys
+import types
+
+from boards_weekly import run
+
+
+def fake(monkeypatch, covered):
+    meta = {"edition": "2026-11-23", "quiet": False,
+            "boards": {"mspb": {"listed": 1, "coverage": {"covered": covered}}}}
+    monkeypatch.setattr(run, "build", lambda end: {"meta": meta, "subject": "S", "body": "B"})
+    modes = []
+    tm = types.ModuleType("topic_mail")
+    tm.send = lambda topic, subject, body, edition, mode, preview_to: modes.append(mode) or {"action": "draft"}
+    monkeypatch.setitem(sys.modules, "topic_mail", tm)
+    monkeypatch.setattr(run.posts, "was_sent", lambda r: False)
+    return modes
+
+
+ARGS = ["--end", "2026-11-27T14:00:00Z"]
+
+
+def test_held_send_saves_draft_and_fails(monkeypatch, tmp_path, capsys):
+    modes = fake(monkeypatch, covered=False)
+    assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path)]) == 2
+    assert modes == ["draft"]
+    assert "HELD" in capsys.readouterr().err
+
+
+def test_draft_dry_run_and_covered_send_stay_green(monkeypatch, tmp_path):
+    modes = fake(monkeypatch, covered=False)
+    assert run.main(ARGS + ["--mode", "draft", "--out", str(tmp_path)]) == 0
+    assert run.main(ARGS + ["--mode", "dry-run", "--out", str(tmp_path)]) == 0
+    assert modes == ["draft"]
+    modes = fake(monkeypatch, covered=True)
+    assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path)]) == 0
+    assert modes == ["send"]

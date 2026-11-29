@@ -9,7 +9,8 @@ and starts seven days earlier. A decision is in the email when its mirror first 
 
 --mode dry-run (default) writes out/<week>.md and out/<week>.json and touches nothing else; draft saves a
 checked Buttondown draft; send sends. A week with no new decisions sends nothing. A send goes ahead only if
-at least one board's mirror was refreshed during the week (coverage.py); otherwise a draft is saved.
+at least one board's mirror was refreshed during the week (coverage.py); otherwise a draft is saved and the
+run exits 2, so the scheduled run goes red.
 """
 from __future__ import annotations
 
@@ -107,7 +108,8 @@ def main(argv=None) -> int:
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
     print(json.dumps({"edition": e["meta"]["edition"], "quiet": False, "listed": summary,
                       "file": str(stem.with_suffix(".md"))}))
-    if a.mode == "send" and not any(v["coverage"]["covered"] for v in e["meta"]["boards"].values()):
+    held = a.mode == "send" and not any(v["coverage"]["covered"] for v in e["meta"]["boards"].values())
+    if held:   # a held send saves a draft and then fails the run, so someone notices
         print("NOT SENDING, saving a draft instead: no board's mirror was refreshed this week", file=sys.stderr)
         a.mode = "draft"
     if a.mode != "dry-run" or a.check_buttondown:
@@ -119,6 +121,10 @@ def main(argv=None) -> int:
         if a.mode == "send" and not a.example and posts.was_sent(r):
             p = posts.write_post(Path("."), TOPIC, SLUG, e["meta"]["edition"], e["subject"], e["body"])
             print(json.dumps({"post": str(p)}))
+    if held:
+        print("HELD: the scheduled send was saved as a draft because no mirror was refreshed; failing the run",
+              file=sys.stderr)
+        return 2
     return 0
 
 
