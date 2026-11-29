@@ -9,8 +9,11 @@ The lead is picked by a fixed rule, in this order:
    NLRB published Board decision;
 4. otherwise, the boards with new decisions, named.
 
-Within a tier, the decision with the latest date leads (ties: alphabetical by title). The lead has at most one
-number. Subjects and headings have none.
+Within a tier, the decision with the latest date leads (ties: alphabetical by title); it is not listed again
+below. The lead has at most one number. Subjects and headings have none.
+
+Each decision's link text is its short identifier (citation, docket or case number), never its case name.
+A board marked quiet_when_stale (FLRA) whose refresh didn't succeed this week isn't named as not covered.
 """
 from __future__ import annotations
 
@@ -74,16 +77,31 @@ def pick_lead(weeks: list[BoardWeek]) -> dict:
     return {"kind": "list", "boards": [w.board.key for w in weeks if w.items]}
 
 
+def lead_top(lead: dict) -> Item | None:
+    """The decision the lead names: the latest in its tier (ties: alphabetical by title)."""
+    if lead["kind"] != "tier":
+        return None
+    return sorted(lead["items"], key=lambda it: (-(it.date.toordinal() if it.date else 0), it.title.lower()))[0]
+
+
+def cite_of(it: Item) -> str:
+    return it.cite or t("link_fallback")
+
+
+def named(it: Item) -> str:
+    """'Case name, [short identifier](url)'; just the link when the name is the identifier."""
+    link = f"[{cite_of(it)}]({it.url})"
+    return link if not it.title or it.title == cite_of(it) else f"{it.title}, {link}"
+
+
 def lead_text(lead: dict, ref: dt.date) -> str:
     if lead["kind"] == "tier":
-        its = sorted(lead["items"], key=lambda it: (-(it.date.toordinal() if it.date else 0), it.title.lower()))
-        top = its[0]
+        top = lead_top(lead)
         one, several = TIER_PHRASE[lead["tier"]]
-        cite = f", {top.details[0]}" if top.details else ""
-        if len(its) == 1:
-            return t("lead_one", phrase=one, title=top.title, url=top.url, cite=cite)
-        n = NUMBER_WORDS.get(len(its), str(len(its)))
-        return t("lead_several", n=n, phrase=several, title=top.title, url=top.url, cite=cite)
+        if len(lead["items"]) == 1:
+            return t("lead_one", phrase=one, decision=named(top))
+        n = NUMBER_WORDS.get(len(lead["items"]), str(len(lead["items"])))
+        return t("lead_several", n=n, phrase=several, decision=named(top))
     if lead["kind"] == "batch":
         b = BY_KEY[lead["board"]]
         r = lead["ratio"]
@@ -97,8 +115,8 @@ def lead_text(lead: dict, ref: dt.date) -> str:
 
 
 def line(it: Item, ref: dt.date) -> str:
-    det = ", ".join(it.details)
-    return f"- [{it.title}]({it.url})" + (f", {det}" if det else "") + f" ({fmt_date(it.date, ref)})"
+    det = ", ".join(d for d in it.details if d != it.cite)
+    return f"- {named(it)}" + (f", {det}" if det else "") + f" ({fmt_date(it.date, ref)})"
 
 
 def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str, dict]:
@@ -108,12 +126,16 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
     shown = [w for w in weeks if w.items]
     lead = pick_lead(shown)
     parts = [lead_text(lead, ref)]
-    first = lead.get("board") or (lead["items"][0].board if lead["kind"] == "tier" else None)
+    top = lead_top(lead)
+    first = lead.get("board") or (top.board if top else None)
     order = sorted(shown, key=lambda w: (w.board.key != first, [b.key for b in BOARDS].index(w.board.key)))
     for w in order:
         b = w.board
+        rest = [it for it in w.items if it is not top]   # the lead's decision isn't listed again
+        if not rest:
+            continue
         parts.append(f"**{b.name}**")
-        items = sorted(w.items, key=lambda it: ([s for s in section_order(w.items)].index(it.section), sort_key(it)))
+        items = sorted(rest, key=lambda it: ([s for s in section_order(rest)].index(it.section), sort_key(it)))
         for section, group in groupby(items, key=lambda it: it.section):
             group = list(group)
             sec = [f"*{section}*"]
@@ -128,7 +150,8 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
     rebuilt = [w.board.short for w in weeks if any(f.rebuilt for f in w.files)]
     if rebuilt:
         notes.append(t("note_rebuilt", boards=", ".join(rebuilt)))
-    gaps = [f"{BY_KEY[k].name} ({c['reason']})" for k, c in coverage.items() if not c["covered"]]
+    gaps = [f"{BY_KEY[k].name} ({c['reason']})" for k, c in coverage.items()
+            if not c["covered"] and not BY_KEY[k].quiet_when_stale]
     gaps += [f"{w.board.name} ({w.problem})" for w in weeks if w.problem]
     if gaps:
         notes.append(t("note_not_covered", gaps="; ".join(gaps)))

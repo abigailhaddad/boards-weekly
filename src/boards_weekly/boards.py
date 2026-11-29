@@ -31,6 +31,7 @@ class Item:
     tier: int | None = None   # lead tier (digest.TIER_PHRASE) when the decision is Board-level and citable
     order: int = 0            # sort position within a section (lower first)
     also: list[str] = field(default_factory=list)  # other files the mirror has for the same decision
+    cite: str = ""            # the decision's short identifier (citation, docket or case number): the link text
 
 
 @dataclass(frozen=True)
@@ -54,6 +55,10 @@ class Board:
     workflow: str        # that workflow's file name
     listing_url: str     # the board's own list of decisions, for "more" links
     cap: int = 12        # most decisions listed per section; the rest are a "plus N more" line
+    # True when the board's website often refuses the mirror's refresh job (FLRA: flra.gov answers 403 to many
+    # GitHub runners). A week its refresh didn't succeed, the email says nothing about the board instead of naming
+    # it as not covered; the run log still says so (run.py), and the mirror's own job opens an issue.
+    quiet_when_stale: bool = False
     extra: dict = field(default_factory=dict)
 
 
@@ -111,7 +116,7 @@ def mspb_items(df: pd.DataFrame) -> list[Item]:
             section=TEXT["mspb_precedential"] if prec else TEXT["mspb_nonprecedential"],
             title=title, url=clean(r.url), key=clean(r.id), date=to_date(r.date),
             details=join(r.decision_number if prec else "", r.docket, kind, r.order_kind),
-            tier=1 if prec else None,
+            tier=1 if prec else None, cite=clean(r.decision_number) if prec else clean(r.docket),
             # nonprecedential: remand orders first (they send a case back), then by date
             order=0 if prec else (0 if clean(r.order_kind) == "Remand order" else 1)))
     return out
@@ -136,14 +141,14 @@ def flra_authority_items(df: pd.DataFrame) -> list[Item]:
             date=to_date(r.issuance_date),
             details=join(r.citation, r.case_number, flra_case_type(clean(r.case_number)),
                          t("arbitrator", name=clean(r.arbitrator)) if clean(r.arbitrator) else ""),
-            tier=4))
+            tier=4, cite=clean(r.citation) or clean(r.case_number)))
     return out
 
 
 def flra_fsip_items(df: pd.DataFrame) -> list[Item]:
     return [Item(board="flra", section=TEXT["flra_fsip"],
                  title=title_case(clean(r.parties)) or clean(r.case_number), url=clean(r.html_url), key=clean(r.html_url),
-                 date=to_date(r.issuance_date), details=join(r.case_number))
+                 date=to_date(r.issuance_date), details=join(r.case_number), cite=clean(r.case_number))
             for r in df.itertuples(index=False)]
 
 
@@ -164,6 +169,7 @@ def nlrb_items(df: pd.DataFrame) -> list[Item]:
             title=clean(r.case_name) or clean(r.case_number), url=clean(r.document_url), key=clean(r.record_id),
             date=to_date(r.issuance_date), details=details,
             tier=6 if listing == "board" else None,
+            cite=(clean(r.citation) if listing == "board" else "") or clean(r.case_number),
             order={"board": 0, "unpublished": 1, "alj": 2}.get(listing, 3)))
     return out
 
@@ -181,7 +187,7 @@ def cbca_items(df: pd.DataFrame) -> list[Item]:
             board="cbca", section=TEXT["cbca_section"],
             title=title, url=clean(r.decision_url), key=clean(r.id), date=to_date(r.decision_date),
             details=join(r.case_number, r.case_type, dtype, t("judge", name=title_case(clean(r.judge))) if clean(r.judge) else ""),
-            tier=2 if full else None, order=0 if full else 1))
+            tier=2 if full else None, order=0 if full else 1, cite=clean(r.case_number)))
     return out
 
 
@@ -201,7 +207,8 @@ def arb_items(df: pd.DataFrame) -> list[Item]:
             date=to_date(r.decision_date),
             details=join(t("arb_number", number=clean(r.arb_numbers)) if clean(r.arb_numbers) else "",
                          ARB_PROGRAMS.get(prog, prog), r.decision_title),
-            tier=5 if clean(r.issued_by) == "ARB" else None))
+            tier=5 if clean(r.issued_by) == "ARB" else None,
+            cite=t("arb_number", number=clean(r.arb_numbers)) if clean(r.arb_numbers) else ""))
     return out
 
 
@@ -224,7 +231,8 @@ def dab_items(df: pd.DataFrame) -> list[Item]:
             details=join(r.tribunal if corpus == "council" else "",
                          t("respondent", name=clean(r.respondent)) if clean(r.respondent) else "",
                          t("outcome", outcomes=", ".join(disp)) if disp else ""),
-            tier=3 if corpus == "dab" else None, order={"dab": 0, "council": 1, "alj": 2}.get(corpus, 3)))
+            tier=3 if corpus == "dab" else None, order={"dab": 0, "council": 1, "alj": 2}.get(corpus, 3),
+            cite=(DAB_PREFIX.get(corpus, "") + no) if no else clean(r.id)))
     return out
 
 
@@ -244,7 +252,8 @@ BOARDS: tuple[Board, ...] = (
                   flra_authority_items),
            Source("fsip_decisions.parquet", "html_url", "issuance_date", ("case_number", "issuance_date", "parties", "html_url"),
                   flra_fsip_items)),
-          "abigailhaddad/flra-decisions", "refresh.yml", "https://www.flra.gov/decisions/authority-decisions"),
+          "abigailhaddad/flra-decisions", "refresh.yml", "https://www.flra.gov/decisions/authority-decisions",
+          quiet_when_stale=True),
     Board("nlrb", NAMES["nlrb"]["name"], NAMES["nlrb"]["short"], "abigailhaddad/nlrb-decisions",
           (Source("decisions.parquet", "record_id", "issuance_date",
                   ("record_id", "listing", "listing_title", "citation", "case_name", "case_number", "issuance_date",

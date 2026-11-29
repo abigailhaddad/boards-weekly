@@ -118,3 +118,53 @@ def test_flra_is_included():
     from boards_weekly.boards import BY_KEY
     assert BY_KEY["flra"].hf_repo == "abigailhaddad/flra-decisions"
     assert digest.TIER_PHRASE[4][0] == "an FLRA Authority decision"
+
+
+def test_link_text_is_the_citation_not_the_case_name():
+    it = item("mspb", None, "Jo Williams v. Department of the Army", details=("DE-0752-22-0265-I-2", "Final order"))
+    it.cite = "DE-0752-22-0265-I-2"
+    assert digest.line(it, END.date()) == ("- Jo Williams v. Department of the Army, "
+                                           f"[DE-0752-22-0265-I-2]({it.url}), Final order (Nov 20)")
+    dab = item("dab", 3, "DAB No. 3242", details=("outcome: affirmed",))
+    dab.cite = "DAB No. 3242"   # the title is the number: just the link
+    assert digest.line(dab, END.date()).startswith(f"- [DAB No. 3242]({dab.url}), outcome: affirmed")
+
+
+def test_every_link_is_short():
+    ws = [week("mspb", [item("mspb", 1, "Seantoya Hinton v. Department of Agriculture", details=("2026 MSPB 11",)),
+                        item("mspb", None, "Jeffrey Joles v. Department of Homeland Security", details=("SF-0752",))]),
+          week("nlrb", [item("nlrb", None, "Trader Joe's East", details=("13-CA-394913",))])]
+    for w in ws:
+        for it in w.items:
+            it.cite = it.details[0]
+    text, _ = digest.body(ws, COVERED, END)
+    for label in re.findall(r"\[([^\]]+)\]\(", text):
+        assert " v. " not in label and len(label) <= 25, label
+
+
+def test_lead_decision_is_not_listed_again():
+    lead = item("mspb", 1, "Seantoya Hinton v. Department of Agriculture", details=("2026 MSPB 11",))
+    lead.cite = "2026 MSPB 11"
+    other = item("mspb", None, "Jeffrey Joles v. DHS", section="Nonprecedential decisions")
+    text, _ = digest.body([week("mspb", [lead, other]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
+    assert text.count(lead.url) == 1 and text.split("\n\n")[0].count(lead.url) == 1
+    assert "Jeffrey Joles" in text and "**Merit Systems Protection Board**" in text
+    # a board whose only decision is the lead gets no heading
+    text, _ = digest.body([week("mspb", [lead]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
+    assert "**Merit Systems Protection Board**" not in text and text.count(lead.url) == 1
+
+
+def test_flra_not_refreshed_is_left_out_of_the_email_but_logged(monkeypatch, capsys):
+    cov = dict(COVERED, flra={"covered": False, "reason": "its refresh hasn't succeeded this week"},
+               cbca={"covered": False, "reason": "its daily refresh is turned off"})
+    text, _ = digest.body([week("mspb", [item("mspb", None, "M")])], cov, END)
+    assert "Federal Labor Relations Authority" not in text and "FLRA" not in text
+    assert "Civilian Board of Contract Appeals (its daily refresh is turned off)" in text   # other outages still named
+    # the run log still names FLRA
+    from boards_weekly import coverage as cov_mod, snapshot
+    monkeypatch.setattr(cov_mod, "refresh_status", lambda repo, wf, s, e: cov["flra" if "flra" in repo else "mspb"])
+    monkeypatch.setattr(run, "board_week", lambda b, s, e: snapshot.BoardWeek(b, items=[]))
+    e = run.build(END, boards=(BY_KEY["mspb"], BY_KEY["flra"]))
+    err = capsys.readouterr().err
+    assert "WARNING flra: mirror not refreshed this week" in err and "left out of the email" in err
+    assert e["meta"]["boards"]["flra"]["coverage"]["covered"] is False

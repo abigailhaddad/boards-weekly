@@ -30,8 +30,10 @@ text:
     5: [a decision of the Labor Department's Administrative Review Board,
         "decisions of the Labor Department's Administrative Review Board, including"]
     6: [a published NLRB Board decision, "published NLRB Board decisions, including"]
-  lead_one: "New this week: {phrase}, [{title}]({url}){cite}."
-  lead_several: "New this week: {n} {phrase} [{title}]({url}){cite}."
+  # {decision} is the case name and a link whose text is the decision's citation, docket or case number.
+  lead_one: "New this week: {phrase}, {decision}."
+  lead_several: "New this week: {n} {phrase} {decision}."
+  link_fallback: decision   # link text for a decision the mirror gives no number for
   batch_about: "about {n} times"
   batch_many: many times
   lead_batch: "More decisions than usual from the {board} this week, {times} a typical week."
