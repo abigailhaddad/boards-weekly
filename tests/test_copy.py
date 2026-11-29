@@ -1,38 +1,23 @@
 """Every word a reader sees from boards_weekly lives in src/boards_weekly/text.yaml: none of it is typed into the
-code too, and every text key is used. The topic name (the Buttondown tag) appears in the yaml only.
+code too, and every text key is used (topic_mail.checks). The footer's words are topic-mail's (its text.yaml).
 
 Single-word and short values (under 12 characters: "Decisions", "DOL ARB", number words) are skipped in the code
-check: they are also identifiers, or abbreviations the docstrings use."""
-import re
+check: they are also identifiers, or abbreviations the docstrings use. Only top-level keys are checked for use: the
+children of boards, tier_phrase, flra_case_types and the like are looked up by data."""
 from pathlib import Path
+
+from topic_mail import checks
 
 from boards_weekly.text import TEXT, YAML
 
 ROOT = Path(__file__).resolve().parents[1]
-CODE = {p: p.read_text(encoding="utf-8") for p in (ROOT / "src").rglob("*.py")}
-
-
-def _values(v):
-    if isinstance(v, dict):
-        for x in v.values():
-            yield from _values(x)
-    elif isinstance(v, list):
-        for x in v:
-            yield from _values(x)
-    else:
-        yield str(v)
+CODE = sorted((ROOT / "src").rglob("*.py"))
 
 
 def test_no_text_typed_into_code():
-    for v in [*_values(TEXT), YAML["topic"], YAML["hub_url"], YAML["repo_url"]]:
-        if " " not in v.strip() or len(v.strip()) < 12:
-            continue
-        head = v.strip()[:40]
-        for p, text in CODE.items():
-            assert head not in text, f"{p.name} repeats text.yaml: {head!r}"
+    assert not checks.text_in_code_problems({**TEXT, "topic": YAML["topic"], "repo_url": YAML["repo_url"]}, CODE,
+                                            min_len=12)
 
 
 def test_every_text_key_is_used():
-    code = "\n".join(CODE.values())
-    for k in TEXT:
-        assert re.search(rf"""\bt\(["']{k}["']|TEXT\[["']{k}["']\]""", code), k
+    assert not checks.unused_text_keys(TEXT, CODE, depth=1)

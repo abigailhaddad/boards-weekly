@@ -10,7 +10,7 @@ and starts seven days earlier. A decision is in the email when its mirror first 
 --mode dry-run (default) writes out/<week>.md and out/<week>.json and touches nothing else; draft saves a
 checked Buttondown draft; send sends. A week with no new decisions sends nothing. A send goes ahead only if
 at least one board's mirror was refreshed during the week (coverage.py); otherwise a draft is saved and the
-run exits 2, so the scheduled run goes red.
+run exits 3 (topic_mail.HELD_EXIT), so the scheduled run goes red.
 """
 from __future__ import annotations
 
@@ -20,12 +20,14 @@ import json
 import sys
 from pathlib import Path
 
-from . import coverage, digest, posts
+from topic_mail import HELD_EXIT, posts
+
+from . import coverage, digest
 from .boards import BOARDS
 from .snapshot import board_week
 from .text import TOPIC, t
 
-SLUG = "boards"
+SLUG = digest.SLUG
 SCHEDULE_WEEKDAY, SCHEDULE_HOUR = 4, 14  # Friday 14:00 UTC
 
 
@@ -124,7 +126,7 @@ def main(argv=None) -> int:
     if held:
         print("HELD: the scheduled send was saved as a draft because no mirror was refreshed; failing the run",
               file=sys.stderr)
-        return 2
+        return HELD_EXIT
     return 0
 
 

@@ -4,17 +4,14 @@
 # fields (case names, docket numbers, a board's own list titles) are not here.
 #
 # topic     the Buttondown tag, exactly; also the post's front-matter topic
-# hub_url   this topic's page on the hub (the footer links to its #how)
-# repo_url  this repo
+# repo_url  this repo (the footer's Code link; the footer's words are topic-mail's, in its text.yaml)
 
 topic: Board decisions this week
-hub_url: https://data-stories.abigailhaddad.com/boards/
 repo_url: https://github.com/abigailhaddad/boards-weekly
 
 text:
   subject: "Board decisions: week ending {date}"
   example_prefix: "[Example] "
-  footer: "[How this is made]({hub}#how) · [Code]({repo})"
   and: " and "
   the_board: "the {name}"
   number_words: {2: two, 3: three, 4: four, 5: five, 6: six, 7: seven, 8: eight, 9: nine}

@@ -1,5 +1,5 @@
-"""A send held as a draft because no board's mirror was refreshed still saves the draft, then exits 2 so the
-scheduled run goes red and the notify job opens an issue. Drafts, dry runs and covered sends exit 0."""
+"""A send held as a draft because no board's mirror was refreshed still saves the draft, then exits 3
+(topic_mail.HELD_EXIT) so the scheduled run goes red and the notify job opens an issue. Drafts, dry runs and covered sends exit 0."""
 import sys
 import types
 
@@ -23,7 +23,7 @@ ARGS = ["--end", "2026-11-27T14:00:00Z"]
 
 def test_held_send_saves_draft_and_fails(monkeypatch, tmp_path, capsys):
     modes = fake(monkeypatch, covered=False)
-    assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path)]) == 2
+    assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path)]) == 3
     assert modes == ["draft"]
     assert "HELD" in capsys.readouterr().err
 

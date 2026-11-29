@@ -17,13 +17,16 @@ from __future__ import annotations
 import datetime as dt
 from itertools import groupby
 
+from topic_mail import footer, how_url
+
 from .boards import BOARDS, BY_KEY, Item
 from .snapshot import BoardWeek
 from .text import TEXT, YAML, t
 
 BATCH_MIN = 10
 BATCH_RATIO = 3.0
-FOOTER = t("footer", hub=YAML["hub_url"], repo=YAML["repo_url"])
+SLUG = "boards"   # this topic on the hub: data-stories.abigailhaddad.com/boards/
+FOOTER = footer(how_url(SLUG), YAML["repo_url"], claude=False)   # code only: no Claude text
 NUMBER_WORDS = TEXT["number_words"]
 TIER_PHRASE = {tier: tuple(p) for tier, p in TEXT["tier_phrase"].items()}  # tier: (one, several)
 

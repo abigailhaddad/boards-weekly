@@ -2,10 +2,12 @@ import datetime as dt
 import re
 
 import pandas as pd
+from topic_mail import checks, how_url
 
 from boards_weekly import digest, run
 from boards_weekly.boards import BY_KEY, Item, arb_items, cbca_items, mspb_items, title_case
 from boards_weekly.snapshot import BoardWeek
+from boards_weekly.text import YAML
 
 END = dt.datetime(2026, 11, 27, 14, tzinfo=dt.timezone.utc)
 COVERED = {k: {"covered": True, "reason": None} for k in BY_KEY}
@@ -60,9 +62,7 @@ def test_lead_has_at_most_one_number_and_no_counts_in_subject_or_headings():
     for h in re.findall(r"^\*\*?[^*\n]+\*\*?$", text, flags=re.M):
         assert not re.search(r"\d", h), h
     assert not re.search(r"\d", digest.subject(END).replace("Nov 27", ""))
-    assert text.rstrip().splitlines()[-1] == digest.FOOTER   # one footer line, last
-    assert digest.FOOTER == ("[How this is made](https://data-stories.abigailhaddad.com/boards/#how) · "
-                             "[Code](https://github.com/abigailhaddad/boards-weekly)")
+    assert not checks.footer_problems(text, how_url("boards"), YAML["repo_url"], claude=False)   # one footer line, last
 
 
 def test_collapse_keeps_newest_file():
