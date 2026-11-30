@@ -14,7 +14,8 @@ below. The lead sits under a "Top item" heading (rules 1-3; rule 4 is an opening
 lead has at most one number. Subjects and headings have none.
 
 Each decision's link text is its short identifier (citation, docket or case number), never its case name.
-A board marked quiet_when_stale (FLRA) whose refresh didn't succeed this week isn't named as not covered.
+The notes at the end name, in one place, the boards with no new decisions and the boards that weren't checked
+(their mirror didn't refresh this week, or couldn't be read), so no board is left out without a word.
 """
 from __future__ import annotations
 
@@ -27,6 +28,7 @@ from .boards import BOARDS, BY_KEY, Item
 from .snapshot import BoardWeek
 from .text import TEXT, YAML, t
 
+LATE_DAYS = 7     # a decision dated this many days or more before the window says it was only now first seen
 BATCH_MIN = 10
 BATCH_RATIO = 3.0
 SLUG = "boards"   # this topic on the hub: data-stories.abigailhaddad.com/boards/
@@ -99,10 +101,11 @@ def lead_text(lead: dict, ref: dt.date) -> str:
     if lead["kind"] == "tier":
         top = lead_top(lead)
         one, several = TIER_PHRASE[lead["tier"]]
+        about = t("lead_about", about=", ".join(top.about)) if top.about else ""
         if len(lead["items"]) == 1:
-            return t("lead_one", phrase=one, decision=named(top))
+            return t("lead_one", phrase=one, decision=named(top), about=about)
         n = NUMBER_WORDS.get(len(lead["items"]), str(len(lead["items"])))
-        return t("lead_several", n=n, phrase=several, decision=named(top))
+        return t("lead_several", n=n, phrase=several, decision=named(top), about=about)
     if lead["kind"] == "batch":
         b = BY_KEY[lead["board"]]
         r = lead["ratio"]
@@ -115,13 +118,18 @@ def lead_text(lead: dict, ref: dt.date) -> str:
     return t("lead_list", boards=listed)
 
 
-def line(it: Item, ref: dt.date) -> str:
+def line(it: Item, ref: dt.date, start: dt.date | None = None) -> str:
+    """start: the window's first day; a decision dated LATE_DAYS or more before it says it was only now seen."""
     det = ", ".join(d for d in it.details if d != it.cite)
-    return f"- {named(it)}" + (f", {det}" if det else "") + f" ({fmt_date(it.date, ref)})"
+    when = fmt_date(it.date, ref)
+    if start and it.date and (start - it.date).days >= LATE_DAYS:
+        when = t("late_date", date=when)
+    return f"- {named(it)}" + (f", {det}" if det else "") + f" ({when})"
 
 
 def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str, dict]:
     ref = end.date()
+    start = (end - dt.timedelta(days=7)).date()
     for w in weeks:
         w.items = collapse(w.items)
     shown = [w for w in weeks if w.items]
@@ -142,7 +150,7 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
         for section, group in groupby(items, key=lambda it: it.section):
             group = list(group)
             sec = [f"*{section}*"]
-            sec += [line(it, ref) for it in group[:b.cap]]
+            sec += [line(it, ref, start) for it in group[:b.cap]]
             if len(group) > b.cap:
                 sec.append(t("more_line", n=len(group) - b.cap, url=b.listing_url))
             parts.append("\n".join(sec))
@@ -153,8 +161,12 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
     rebuilt = [w.board.short for w in weeks if any(f.rebuilt for f in w.files)]
     if rebuilt:
         notes.append(t("note_rebuilt", boards=", ".join(rebuilt)))
-    gaps = [f"{BY_KEY[k].name} ({c['reason']})" for k, c in coverage.items()
-            if not c["covered"] and not BY_KEY[k].quiet_when_stale]
+    unchecked = {k for k, c in coverage.items() if not c["covered"]} | {w.board.key for w in weeks if w.problem}
+    none = [t("the_board", name=w.board.name) for w in weeks if not w.items and w.board.key not in unchecked]
+    if none:
+        notes.append(t("note_no_decisions", boards=none[0] if len(none) == 1
+                       else ", ".join(none[:-1]) + TEXT["and"] + none[-1]))
+    gaps = [f"{BY_KEY[k].name} ({c['reason']})" for k, c in coverage.items() if not c["covered"]]
     gaps += [f"{w.board.name} ({w.problem})" for w in weeks if w.problem]
     if gaps:
         notes.append(t("note_not_covered", gaps="; ".join(gaps)))

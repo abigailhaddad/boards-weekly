@@ -11,7 +11,7 @@ and starts seven days earlier. A decision is in the email when its mirror first 
 checked Buttondown draft; send sends. A week with no new decisions sends nothing. A send goes ahead only if
 at least one board's mirror was refreshed during the week (coverage.py); otherwise a draft is saved and the
 run exits 3 (topic_mail.HELD_EXIT), so the scheduled run goes red. Every board whose mirror wasn't refreshed is
-named in the run log (stderr) and in out/<week>.json, including one the email says nothing about (FLRA).
+named in the run log (stderr), in out/<week>.json and in the email ("Not checked this week").
 """
 from __future__ import annotations
 
@@ -55,10 +55,9 @@ def build(end: dt.datetime, boards=BOARDS) -> dict:
     weeks, cov = [], {}
     for b in boards:
         cov[b.key] = coverage.refresh_status(b.gh_repo, b.workflow, start, end)
-        if not cov[b.key]["covered"]:   # always in the run log, even when the email says nothing (quiet_when_stale)
-            said = "left out of the email" if b.quiet_when_stale else "named in the email as not covered"
-            print(f"WARNING {b.key}: mirror not refreshed this week ({cov[b.key]['reason']}); {said}",
-                  file=sys.stderr)
+        if not cov[b.key]["covered"]:
+            print(f"WARNING {b.key}: mirror not refreshed this week ({cov[b.key]['reason']}); named in the email "
+                  "as not checked", file=sys.stderr)
         try:
             weeks.append(board_week(b, start, end))
         except Exception as exc:  # one unreadable mirror shouldn't stop the others; the email names it

@@ -5,7 +5,7 @@ import pandas as pd
 from topic_mail import checks, how_url
 
 from boards_weekly import digest, run
-from boards_weekly.boards import BY_KEY, Item, arb_items, cbca_items, mspb_items, title_case
+from boards_weekly.boards import BY_KEY, Item, arb_items, cbca_items, dab_items, dab_party, mspb_items, mspb_kind, title_case
 from boards_weekly.snapshot import BoardWeek
 from boards_weekly.text import YAML
 
@@ -76,7 +76,7 @@ def test_collapse_keeps_newest_file():
 def test_not_covered_is_named():
     cov = dict(COVERED, cbca={"covered": False, "reason": "its daily refresh is turned off"})
     text, _ = digest.body([week("mspb", [item("mspb", None, "M")])], cov, END)
-    assert "Not covered this week: Civilian Board of Contract Appeals (its daily refresh is turned off)." in text
+    assert "Not checked this week: Civilian Board of Contract Appeals (its daily refresh is turned off)." in text
 
 
 def test_title_case():
@@ -93,8 +93,14 @@ def test_mspb_rows():
                         "case_kind": "7121", "appellant": "Gale Youngblood", "agency": "U.S. Postal Service",
                         "order_kind": "Final order", "decision_number": "", "url": "https://v"}])
     p, n = mspb_items(df)
-    assert p.tier == 1 and p.details == ["2026 MSPB 11", "DC-0752-20-0617-I-4", "adverse action (ch. 75)", "Opinion and order"]
-    assert n.tier is None and n.details == ["CB-7121-26-0010-V-1", "Final order"]  # bare code left out
+    assert p.tier == 1 and p.details == ["2026 MSPB 11", "DC-0752-20-0617-I-4",
+                                         "appeal of a removal, suspension or other adverse action", "Opinion and order"]
+    assert p.about == ["appeal of a removal, suspension or other adverse action", "opinion and order"]
+    # a bare code is spelled out when it names a provision we're sure of (5 U.S.C. 7121), else left out
+    assert n.tier is None and n.details == ["CB-7121-26-0010-V-1", "review of an arbitrator's decision", "Final order"]
+    assert mspb_kind("3443") == "" and mspb_kind("(unknown)") == "" and mspb_kind("7521") == \
+        "agency action against an administrative law judge"
+    assert mspb_kind("whistleblower IRA") == "whistleblower reprisal appeal" and mspb_kind("new label") == "new label"
 
 
 def test_cbca_full_board_and_arb_program():
@@ -155,20 +161,70 @@ def test_lead_decision_is_not_listed_again():
     assert "## Merit Systems Protection Board" not in text and text.count(lead.url) == 1
 
 
-def test_flra_not_refreshed_is_left_out_of_the_email_but_logged(monkeypatch, capsys):
+def test_flra_not_refreshed_is_named_as_not_checked_and_logged(monkeypatch, capsys):
     cov = dict(COVERED, flra={"covered": False, "reason": "its refresh hasn't succeeded this week"},
                cbca={"covered": False, "reason": "its daily refresh is turned off"})
     text, _ = digest.body([week("mspb", [item("mspb", None, "M")])], cov, END)
-    assert "Federal Labor Relations Authority" not in text and "FLRA" not in text
-    assert "Civilian Board of Contract Appeals (its daily refresh is turned off)" in text   # other outages still named
-    # the run log still names FLRA
+    assert ("Not checked this week: Federal Labor Relations Authority (its refresh hasn't succeeded this week); "
+            "Civilian Board of Contract Appeals (its daily refresh is turned off).") in text
     from boards_weekly import coverage as cov_mod, snapshot
     monkeypatch.setattr(cov_mod, "refresh_status", lambda repo, wf, s, e: cov["flra" if "flra" in repo else "mspb"])
     monkeypatch.setattr(run, "board_week", lambda b, s, e: snapshot.BoardWeek(b, items=[]))
     e = run.build(END, boards=(BY_KEY["mspb"], BY_KEY["flra"]))
     err = capsys.readouterr().err
-    assert "WARNING flra: mirror not refreshed this week" in err and "left out of the email" in err
+    assert "WARNING flra: mirror not refreshed this week" in err
     assert e["meta"]["boards"]["flra"]["coverage"]["covered"] is False
+
+
+def test_every_board_is_accounted_for():
+    """Edition of Nov 27, 2026: FLRA, CBCA and DOL ARB had no line at all."""
+    cov = dict(COVERED, flra={"covered": False, "reason": "its refresh hasn't succeeded this week"})
+    ws = [week("mspb", [item("mspb", None, "M")]), week("flra", []), week("cbca", []), week("arb", []),
+          week("nlrb", [item("nlrb", None, "N")])]
+    text, _ = digest.body(ws, cov, END)
+    assert ("No new decisions this week from the Civilian Board of Contract Appeals and the Department of Labor "
+            "Administrative Review Board.") in text
+    assert "Not checked this week: Federal Labor Relations Authority" in text
+    assert "No new decisions this week from the Federal" not in text
+
+
+def test_lead_says_what_the_case_is():
+    lead = item("mspb", 1, "Seantoya Hinton v. Department of Agriculture", details=("2026 MSPB 11",))
+    lead.cite, lead.about = "2026 MSPB 11", ["appeal of a removal, suspension or other adverse action", "opinion and order"]
+    text, _ = digest.body([week("mspb", [lead])], COVERED, END)
+    assert ("Seantoya Hinton v. Department of Agriculture, [2026 MSPB 11](https://example.gov/mspb/Seantoya Hinton v. "
+            "Department of Agriculture) (appeal of a removal, suspension or other adverse action, opinion and "
+            "order).") in text
+
+
+def test_dab_lines_name_the_party_and_what_was_reviewed():
+    """Edition of Nov 27, 2026: "DAB No. 3242, respondent Inspector General, outcome: affirmed" and "CR7033" said
+    nothing about who or what."""
+    rows = [{"id": "2026_board-dab-3242", "corpus": "dab", "decision_no": "3242", "decision_date": dt.date(2026, 11, 2),
+             "tribunal": "Appellate Division", "respondent": "Inspector General", "dispositions": ["affirmed"],
+             "source_url": "https://d", "reviews_decision_no": "CR6898",
+             "text": "Darla Kay Byus, DAB No. 3242 (2026)\n\n \nDepartment of Health and Human Services"},
+            {"id": "2026_alj-cr7033", "corpus": "alj", "decision_no": "CR7033", "decision_date": dt.date(2026, 11, 19),
+             "tribunal": "Civil Remedies Division", "respondent": None, "dispositions": [], "source_url": "https://e",
+             "reviews_decision_no": None, "text": "Nathan Samson, DAB CR7033 (2026)\n\n \nDepartment"}]
+    b, a = dab_items(pd.DataFrame(rows))
+    assert b.title == "Darla Kay Byus v. Inspector General" and b.cite == "DAB No. 3242"
+    assert b.details == ["reviews ALJ decision CR6898", "outcome: affirmed"]
+    assert a.title == "Nathan Samson" and a.cite == "CR7033"
+    # a caption wrapped over two lines, and one without the form, which keeps the number as the title
+    assert dab_party("Toulon Rehabilitation & Health\nCare Center, DAB CR6497\n\nx", "CR6497") == \
+        "Toulon Rehabilitation & Health Care Center"
+    assert dab_party("Letatia Norris, Ruling No. 2024-3 (2024)", "RULING2024-3") == ""
+    line = digest.line(b, END.date(), start=dt.date(2026, 11, 20))
+    assert line.endswith("(Nov 2; first seen this week)")
+    assert digest.line(a, END.date(), start=dt.date(2026, 11, 20)).endswith("(Nov 19)")
+
+
+def test_plain_words_for_mspb_case_types():
+    from boards_weekly.text import TEXT
+    for label in ("adverse action (ch. 75)", "whistleblower IRA", "performance-based (ch. 43)"):
+        plain = TEXT["mspb_case_kinds"][label]
+        assert "ch." not in plain and "IRA" not in plain
 
 
 def test_top_item_heads_a_decision_or_batch_lead_only():

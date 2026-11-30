@@ -3,9 +3,8 @@
 A board with no new decisions in the email could mean the board issued none, or that its mirror stopped
 updating. The mirrors upload only when they find something, so their commit history can't tell those apart.
 The refresh workflow's run history can: a board counts as covered when its refresh workflow is enabled and
-had a successful run that finished inside the window. Otherwise the email names it under "Not covered this
-week" with the reason (except a board marked quiet_when_stale, FLRA, which the email doesn't mention; the run
-log does), and its new decisions (if any slipped in) are still listed.
+had a successful run that finished inside the window. Otherwise the email names it under "Not checked this
+week" with the reason, and its new decisions (if any slipped in) are still listed.
 
 Reads the public GitHub API. GITHUB_TOKEN, if set, raises the rate limit; it's never printed.
 """

@@ -2,9 +2,10 @@
 row becomes one line of the email. Plain code, no model.
 
 Every value shown in the email is a field of the mirror, copied as it is (agency names in capitals are
-put in title case, and a few case-type codes are spelled out). Nothing is inferred from the text of a
-decision except HHS DAB's `dispositions`, which the DAB mirror itself derives from each decision's
-closing paragraph (see that dataset's card).
+put in title case, and case-type labels and codes are put in plain words from text.yaml). Nothing is taken
+from the text of a decision except HHS DAB's `dispositions`, which the DAB mirror itself derives from each
+decision's closing paragraph (see that dataset's card), and the HHS DAB case name, read from the caption
+line each decision starts with (dab_party).
 """
 from __future__ import annotations
 
@@ -32,6 +33,7 @@ class Item:
     order: int = 0            # sort position within a section (lower first)
     also: list[str] = field(default_factory=list)  # other files the mirror has for the same decision
     cite: str = ""            # the decision's short identifier (citation, docket or case number): the link text
+    about: list[str] = field(default_factory=list)  # what it's about, for the lead (case type, kind of order, outcome)
 
 
 @dataclass(frozen=True)
@@ -55,10 +57,6 @@ class Board:
     workflow: str        # that workflow's file name
     listing_url: str     # the board's own list of decisions, for "more" links
     cap: int = 12        # most decisions listed per section; the rest are a "plus N more" line
-    # True when the board's website often refuses the mirror's refresh job (FLRA: flra.gov answers 403 to many
-    # GitHub runners). A week its refresh didn't succeed, the email says nothing about the board instead of naming
-    # it as not covered; the run log still says so (run.py), and the mirror's own job opens an issue.
-    quiet_when_stale: bool = False
     extra: dict = field(default_factory=dict)
 
 
@@ -102,6 +100,21 @@ def join(*parts) -> list[str]:
 
 # ---------- MSPB ----------
 
+MSPB_CASE_KINDS = TEXT["mspb_case_kinds"]
+MSPB_CASE_CODES = TEXT["mspb_case_codes"]
+
+
+def mspb_kind(case_kind: str) -> str:
+    """The mirror's case type in plain words (text.yaml). A bare code is spelled out when it's one we're sure of;
+    otherwise left out, since it says nothing the docket number doesn't."""
+    k = clean(case_kind)
+    if k in ("", "(unknown)"):
+        return ""
+    if k.isdigit():
+        return MSPB_CASE_CODES.get(k, "")
+    return MSPB_CASE_KINDS.get(k, k)
+
+
 def mspb_items(df: pd.DataFrame) -> list[Item]:
     out = []
     for r in df.itertuples(index=False):
@@ -109,14 +122,14 @@ def mspb_items(df: pd.DataFrame) -> list[Item]:
         name = clean(r.appellant)
         agency = clean(r.agency)
         title = t("case_title", party=name, agency=agency) if name and agency else (name or clean(r.docket) or clean(r.file))
-        # a bare case-type code (e.g. "3443") says nothing the docket number doesn't; leave it out
-        kind = "" if clean(r.case_kind) in ("", "(unknown)") or clean(r.case_kind).isdigit() else clean(r.case_kind)
+        kind = mspb_kind(r.case_kind)
         out.append(Item(
             board="mspb",
             section=TEXT["mspb_precedential"] if prec else TEXT["mspb_nonprecedential"],
             title=title, url=clean(r.url), key=clean(r.id), date=to_date(r.date),
             details=join(r.decision_number if prec else "", r.docket, kind, r.order_kind),
             tier=1 if prec else None, cite=clean(r.decision_number) if prec else clean(r.docket),
+            about=join(kind, clean(r.order_kind).lower()),
             # nonprecedential: remand orders first (they send a case back), then by date
             order=0 if prec else (0 if clean(r.order_kind) == "Remand order" else 1)))
     return out
@@ -218,26 +231,45 @@ DAB_SECTIONS = TEXT["dab_sections"]
 DAB_PREFIX = TEXT["dab_prefix"]
 
 
+def dab_party(text: str, decision_no: str) -> str:
+    """The case name from the decision's own caption, its first lines: "Darla Kay Byus, DAB No. 3242 (2026)" gives
+    "Darla Kay Byus". Empty when the caption doesn't have that form (rulings, missing numbers)."""
+    no = clean(decision_no)
+    if not no:
+        return ""
+    head = " ".join(clean(text).split("\n\n")[0].split())
+    m = re.match(rf"^(.{{2,200}}?)\s*,?\s*(?:\(\d{{4}}\),?\s*)?(?:DAB\s+)?(?:No\.?\s*)?{re.escape(no)}\b", head, re.I)
+    return m.group(1).strip(" ,") if m else ""
+
+
 def dab_items(df: pd.DataFrame) -> list[Item]:
     out = []
     for r in df.itertuples(index=False):
         corpus = clean(r.corpus)
         no = clean(r.decision_no)
         disp = [clean(d) for d in (r.dispositions if r.dispositions is not None else []) if clean(d)]
+        cite = (DAB_PREFIX.get(corpus, "") + no) if no else clean(r.id)
+        party = dab_party(getattr(r, "text", ""), no)
+        resp = clean(r.respondent)
+        title = (t("case_title", party=party, agency=resp) if resp else party) if party else cite
+        reviews = clean(getattr(r, "reviews_decision_no", ""))
+        outcome = t("outcome", outcomes=", ".join(disp)) if disp else ""
         out.append(Item(
             board="dab", section=DAB_SECTIONS.get(corpus, corpus),
-            title=(DAB_PREFIX.get(corpus, "") + no) if no else clean(r.id), url=clean(r.source_url), key=clean(r.id),
+            title=title, url=clean(r.source_url), key=clean(r.id),
             date=to_date(r.decision_date),
+            about=join(t("reviews", number=reviews) if reviews else "", outcome),
             details=join(r.tribunal if corpus == "council" else "",
-                         t("respondent", name=clean(r.respondent)) if clean(r.respondent) else "",
-                         t("outcome", outcomes=", ".join(disp)) if disp else ""),
+                         t("respondent", name=resp) if resp and not party else "",
+                         t("reviews", number=reviews) if reviews else "", outcome),
             tier=3 if corpus == "dab" else None, order={"dab": 0, "council": 1, "alj": 2}.get(corpus, 3),
-            cite=(DAB_PREFIX.get(corpus, "") + no) if no else clean(r.id)))
+            cite=cite))
     return out
 
 
 NAMES = TEXT["boards"]   # each board's name (its heading) and short name
-DAB_COLS = ("id", "corpus", "decision_no", "decision_date", "tribunal", "respondent", "dispositions", "source_url")
+DAB_COLS = ("id", "corpus", "decision_no", "decision_date", "tribunal", "respondent", "dispositions", "source_url",
+            "reviews_decision_no", "text")
 
 BOARDS: tuple[Board, ...] = (
     Board("mspb", NAMES["mspb"]["name"], NAMES["mspb"]["short"], "abigailhaddad/mspb-decisions",
@@ -252,8 +284,7 @@ BOARDS: tuple[Board, ...] = (
                   flra_authority_items),
            Source("fsip_decisions.parquet", "html_url", "issuance_date", ("case_number", "issuance_date", "parties", "html_url"),
                   flra_fsip_items)),
-          "abigailhaddad/flra-decisions", "refresh.yml", "https://www.flra.gov/decisions/authority-decisions",
-          quiet_when_stale=True),
+          "abigailhaddad/flra-decisions", "refresh.yml", "https://www.flra.gov/decisions/authority-decisions"),
     Board("nlrb", NAMES["nlrb"]["name"], NAMES["nlrb"]["short"], "abigailhaddad/nlrb-decisions",
           (Source("decisions.parquet", "record_id", "issuance_date",
                   ("record_id", "listing", "listing_title", "citation", "case_name", "case_number", "issuance_date",

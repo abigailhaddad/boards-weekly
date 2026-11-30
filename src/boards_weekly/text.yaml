@@ -32,8 +32,9 @@ text:
     6: [a published NLRB Board decision, "published NLRB Board decisions, including"]
   # {decision} is the case name and a link whose text is the decision's citation, docket or case number.
   top_item: "## Top item"   # heading over a lead that is one decision or one board's batch
-  lead_one: "New this week: {phrase}, {decision}."
-  lead_several: "New this week: {n} {phrase} {decision}."
+  lead_one: "New this week: {phrase}, {decision}{about}."
+  lead_several: "New this week: {n} {phrase} {decision}{about}."
+  lead_about: " ({about})"   # what the decision is about, when the mirror says: case type, kind of order, outcome
   link_fallback: decision   # link text for a decision the mirror gives no number for
   batch_about: "about {n} times"
   batch_many: many times
@@ -43,7 +44,10 @@ text:
   more_line: "- Plus {n} more: [the board's list]({url})"
   note_backfill: "Also added to the mirrors this week but dated more than a year earlier, so not listed: {items}."
   note_rebuilt: "Rebuilt this week, so new decisions aren't listed: {boards}."
-  note_not_covered: "Not covered this week: {gaps}."
+  note_not_covered: "Not checked this week: {gaps}."
+  note_no_decisions: "No new decisions this week from {boards}."
+  # a line whose decision is dated well before the week: the mirror only now has it
+  late_date: "{date}; first seen this week"
   problem_unreadable: "its mirror couldn't be read ({error})"
   reason_unreadable: "couldn't read its refresh history ({error})"
   reason_off: its daily refresh is turned off
@@ -81,8 +85,35 @@ text:
   arbitrator: "arbitrator {name}"
   arb_number: "ARB No. {number}"
   respondent: "respondent {name}"
+  reviews: "reviews ALJ decision {number}"
   outcome: "outcome: {outcomes}"
   dab_prefix: {dab: "DAB No. ", alj: "", council: ""}
+
+  # MSPB case types: the mirror's label (its case_kind field) in plain words. A label not listed is shown as it is.
+  mspb_case_kinds:
+    adverse action (ch. 75): appeal of a removal, suspension or other adverse action
+    performance-based (ch. 43): appeal of a removal or demotion for poor performance
+    whistleblower IRA: whistleblower reprisal appeal
+    probationary termination: appeal of a probationary firing
+    restoration after injury: appeal over return to work after an injury
+    VEOA: veterans' preference appeal
+    USERRA: military service reemployment appeal
+    VA accountability (38 USC 714): appeal of a VA removal, demotion or suspension (38 U.S.C. 714)
+    retirement (CSRS): retirement appeal (CSRS)
+    retirement (FERS): retirement appeal (FERS)
+    retirement (FERS overpayment): retirement overpayment appeal (FERS)
+    retirement (FERS disability): disability retirement appeal (FERS)
+  # MSPB docket codes the mirror leaves as digits. MSPB's docket guide says the code is "related to the provision of
+  # law governing the appeal type"; only codes that name a provision whose meaning is certain are listed. Any other
+  # code (3443, 0842, ...) is left out of the line.
+  mspb_case_codes:
+    "0351": reduction-in-force appeal
+    "0731": suitability action appeal
+    "7121": review of an arbitrator's decision
+    "7521": agency action against an administrative law judge
+    "1208": Special Counsel stay request
+    "1214": Special Counsel corrective action
+    "1215": Special Counsel disciplinary action
 
   # Case-type codes spelled out. FLRA: the letters in a case number. DOL ARB: Office of Administrative Law Judges
   # codes in ARB file names; only codes whose meaning is certain are listed, any other code is shown as it is.
