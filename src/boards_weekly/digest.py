@@ -11,7 +11,12 @@ The lead is picked by a fixed rule, in this order:
 
 Within a tier, the decision with the latest date leads (ties: alphabetical by title); it is not listed again
 below. The lead sits under a "Top item" heading (rules 1-3; rule 4 is an opening line with no heading). The
-lead has at most one number. Subjects and headings have none.
+lead has at most one number. Headings have none.
+
+The subject is the topic's name and a short line from the lead (subject()): the lead decision's kind and case
+name, the board with the large batch, or the boards with new decisions. It has no date (the week is `period`, in
+the run's JSON and the post's front matter) and no number the lead decision's own text doesn't have
+(subject_problems()).
 
 Each decision's link text is its short identifier (citation, docket or case number), never its case name.
 The notes at the end name, in one place, the boards with no new decisions and the boards that weren't checked
@@ -20,6 +25,7 @@ The notes at the end name, in one place, the boards with no new decisions and th
 from __future__ import annotations
 
 import datetime as dt
+import re
 from itertools import groupby
 
 from topic_mail import footer, how_url
@@ -35,6 +41,12 @@ SLUG = "boards"   # this topic on the hub: data-stories.abigailhaddad.com/boards
 FOOTER = footer(how_url(SLUG), YAML["repo_url"], claude=False)   # code only: no Claude text
 NUMBER_WORDS = TEXT["number_words"]
 TIER_PHRASE = {tier: tuple(p) for tier, p in TEXT["tier_phrase"].items()}  # tier: (one, several)
+# Most inboxes show 60-70 characters of a subject on a phone (the same limit as the J&A digest, 2026-11-29).
+SUBJECT_MAX_CHARS = 70
+# Words a cut subject should not end on (federal-ja-documents render.py).
+_DANGLING = frozenset({"a", "an", "and", "or", "of", "the", "for", "on", "in", "to", "at", "by", "with", "under",
+                       "after", "from", "as", "its", "their", "while", "amid", "up"})
+_MONTH_DAY = re.compile(r"\b(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.? \d{1,2}\b")
 
 
 def fmt_date(d: dt.date | None, ref: dt.date) -> str:
@@ -184,6 +196,75 @@ def section_order(items: list[Item]) -> list[str]:
     return seen
 
 
-def subject(end: dt.datetime) -> str:
+def period(end: dt.datetime) -> str:
+    """'Week ending Nov 27': the week the edition covers (the run's JSON and the post's front matter)."""
     d = end.date()
-    return t("subject", date=f"{d:%b} {d.day}")
+    return t("period", date=f"{d:%b} {d.day}")
+
+
+def cut_at_word(s: str, n: int) -> str:
+    """s cut at a word boundary to at most n characters, with no ellipsis and no small word or punctuation left
+    dangling at the cut."""
+    s = " ".join(s.split())
+    if len(s) <= n:
+        return s
+    head = s[:n + 1]   # a space right after the n-th character still ends a whole word
+    words = head.rsplit(" ", 1)[0].split() if " " in head else []
+    while words and (words[-1].lower().strip(",;:") in _DANGLING or words[-1] in {"—", "-", "–"}):
+        words.pop()
+    return " ".join(words).rstrip(",;:—–-")
+
+
+def subject_name() -> str:
+    """The subject when there is no lead to describe: the topic's readable name alone."""
+    return TEXT["subject_name"]
+
+
+def subject_room() -> int:
+    """Characters left for the line after 'Board decisions: '."""
+    return SUBJECT_MAX_CHARS - len(t("subject", name=subject_name(), top=""))
+
+
+def subject_options(lead: dict | None) -> list[str]:
+    """What the subject may say after the name, longest first, all from words the lead shows."""
+    if not lead:
+        return []
+    if lead["kind"] == "tier":
+        top = lead_top(lead)
+        label = TEXT["subject_tier"][lead["tier"]]
+        case = top.title if top.title and top.title != cite_of(top) else ""
+        return ([t("subject_case", label=label, case=case), case] if case else []) + [label]
+    if lead["kind"] == "batch":
+        return [t("subject_batch", board=BY_KEY[lead["board"]].short)]
+    names = [BY_KEY[k].short for k in lead["boards"]]
+    if not names:
+        return []
+    listed = names[0] if len(names) == 1 else ", ".join(names[:-1]) + TEXT["and"] + names[-1]
+    return [t("subject_list", boards=listed), TEXT["subject_list_long"]]
+
+
+def subject(lead: dict | None) -> str:
+    """'Board decisions: precedential MSPB decision in Smith v. Army': the first option that fits
+    SUBJECT_MAX_CHARS; with no lead, the name alone."""
+    room = subject_room()
+    opts = subject_options(lead)
+    if not opts:
+        return subject_name()
+    top = next((o for o in opts if len(o) <= room), None) or cut_at_word(opts[-1], room)
+    return t("subject", name=subject_name(), top=top) if top else subject_name()
+
+
+def subject_problems(subj: str, lead: dict | None) -> list[str]:
+    """Problems with a subject (empty = fine): longer than SUBJECT_MAX_CHARS, a date, or a number that isn't in the
+    lead decision's own case name or citation (a subject has no counts)."""
+    out = []
+    if len(subj) > SUBJECT_MAX_CHARS:
+        out.append(f"longer than {SUBJECT_MAX_CHARS} characters ({len(subj)})")
+    if _MONTH_DAY.search(subj):
+        out.append(f"has a date: {subj!r}")
+    top = lead_top(lead) if lead else None
+    allowed = set(re.findall(r"\d+", f"{top.title} {top.cite}")) if top else set()
+    extra = [n for n in re.findall(r"\d+", subj) if n not in allowed]
+    if extra:
+        out.append(f"has a number not in the lead decision's text ({', '.join(extra)}): {subj!r}")
+    return out

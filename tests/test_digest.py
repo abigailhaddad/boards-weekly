@@ -62,7 +62,7 @@ def test_lead_has_at_most_one_number_and_no_counts_in_subject_or_headings():
     assert len(re.findall(r"\d+", stripped)) <= 1, first
     for h in re.findall(r"^\*\*?[^*\n]+\*\*?$", text, flags=re.M):
         assert not re.search(r"\d", h), h
-    assert not re.search(r"\d", digest.subject(END).replace("Nov 27", ""))
+    assert not digest.subject_problems(digest.subject(lead), lead)
     assert not checks.footer_problems(text, how_url("boards"), YAML["repo_url"], claude=False)   # one footer line, last
 
 
@@ -238,3 +238,74 @@ def test_top_item_heads_a_decision_or_batch_lead_only():
     assert text.split("\n\n")[0] == "## Top item" and text.split("\n\n")[1].startswith("More decisions than usual")
     text, _ = digest.body([week("mspb", [item("mspb", None, "M")])], COVERED, END)   # list lead: no heading
     assert "Top item" not in text and text.startswith("New this week: decisions from")
+
+
+# ---------- the subject (2026-11-30: no date; the topic's name and a short line from the lead) ----------
+
+def test_subject_names_the_lead_decision_and_has_no_date():
+    lead = {"kind": "tier", "tier": 1, "items": [item("mspb", 1, "Smith v. Army")]}
+    subj = digest.subject(lead)
+    assert subj == "Board decisions: precedential MSPB decision in Smith v. Army"
+    assert not digest.subject_problems(subj, lead)
+
+
+def test_subject_of_the_real_nov_27_lead():
+    hinton = item("mspb", 1, "Seantoya Hinton v. Department of Agriculture")
+    hinton.cite = "2026 MSPB 11"
+    lead = {"kind": "tier", "tier": 1, "items": [hinton]}
+    # "precedential MSPB decision in ..." is 74 characters with the name; the case name alone fits
+    assert digest.subject(lead) == "Board decisions: Seantoya Hinton v. Department of Agriculture"
+
+
+def test_subject_never_cuts_a_case_name():
+    long_name = "Somebody With A Very Long Name v. Department of Housing and Urban Development"
+    lead = {"kind": "tier", "tier": 6, "items": [item("nlrb", 6, long_name)]}
+    assert digest.subject(lead) == "Board decisions: published NLRB Board decision"
+
+
+def test_subject_with_no_case_name_says_the_kind():
+    it = item("flra", 4, "73 FLRA 12")
+    it.cite = "73 FLRA 12"
+    lead = {"kind": "tier", "tier": 4, "items": [it]}
+    assert digest.subject(lead) == "Board decisions: FLRA Authority decision"
+
+
+def test_subject_batch_and_list_have_no_numbers():
+    batch = {"kind": "batch", "board": "arb", "ratio": 6.0}
+    assert digest.subject(batch) == "Board decisions: more DOL ARB decisions than usual"
+    two = {"kind": "list", "boards": ["mspb", "dab"]}
+    assert digest.subject(two) == "Board decisions: new decisions from MSPB and HHS DAB"
+    six = {"kind": "list", "boards": ["mspb", "flra", "nlrb", "cbca", "arb", "dab"]}
+    assert digest.subject(six) == "Board decisions: new decisions from several boards"   # never a cut list
+    for lead in (batch, two, six):
+        assert not digest.subject_problems(digest.subject(lead), lead)
+
+
+def test_every_subject_fits():
+    for tier in range(1, 7):
+        lead = {"kind": "tier", "tier": tier, "items": [item("mspb", tier, "X " * 60)]}
+        assert len(digest.subject(lead)) <= digest.SUBJECT_MAX_CHARS
+
+
+def test_subject_with_no_lead_is_the_name_alone():
+    assert digest.subject(None) == "Board decisions"
+    assert digest.subject({"kind": "list", "boards": []}) == "Board decisions"
+
+
+def test_subject_problems_catch_dates_counts_and_length():
+    lead = {"kind": "tier", "tier": 1, "items": [item("mspb", 1, "Local 12 v. Navy")]}
+    assert not digest.subject_problems("Board decisions: precedential MSPB decision in Local 12 v. Navy", lead)
+    assert digest.subject_problems("Board decisions: week ending Nov 27", lead)
+    assert digest.subject_problems("Board decisions: 26 new MSPB decisions", lead)
+    assert digest.subject_problems("Board decisions: " + "x" * 60, lead)
+
+
+def test_cut_at_word_has_no_ellipsis_or_dangling_word():
+    assert digest.cut_at_word("decisions from the board of appeals", 22) == "decisions"
+    assert digest.cut_at_word("one two three", 7) == "one two"
+    assert digest.cut_at_word("short", 70) == "short"
+    assert "\u2026" not in digest.cut_at_word("a b c d e f g h", 5)
+
+
+def test_period_is_the_week_ending_label():
+    assert digest.period(END) == "Week ending Nov 27"

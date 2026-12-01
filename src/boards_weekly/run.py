@@ -50,6 +50,22 @@ def edition(end: dt.datetime) -> str:
     return (d - dt.timedelta(days=d.weekday())).isoformat()
 
 
+PERIOD_KEY = "period"   # the post's front-matter field the hub reads the week from
+
+
+def add_front_matter(path: Path, key: str, value: str) -> bool:
+    """Add `key: "<value>"` (a JSON string, as topic-mail writes subject) to a post's front matter, before its
+    closing --- line. A post that already has the key is left as it is (a sent post is what readers got; a rerun
+    must not write the key twice, which the hub rejects). True when the line was added."""
+    text = path.read_text(encoding="utf-8")
+    meta, _ = posts.parse_front_matter(text)
+    if key in meta:
+        return False
+    end = text.find("\n---\n", 3)
+    path.write_text(text[:end] + f"\n{key}: {json.dumps(value, ensure_ascii=False)}" + text[end:], encoding="utf-8")
+    return True
+
+
 def build(end: dt.datetime, boards=BOARDS) -> dict:
     start = end - dt.timedelta(days=7)
     weeks, cov = [], {}
@@ -65,7 +81,7 @@ def build(end: dt.datetime, boards=BOARDS) -> dict:
             weeks.append(BoardWeek(b, problem=t("problem_unreadable", error=type(exc).__name__)))
             print(f"{b.key}: {exc!r}", file=sys.stderr)
     meta = {
-        "topic": TOPIC, "edition": edition(end), "window_start": start.isoformat(), "window_end": end.isoformat(),
+        "topic": TOPIC, "edition": edition(end), "period": digest.period(end), "window_start": start.isoformat(), "window_end": end.isoformat(),
         "boards": {w.board.key: {
             "hf_repo": w.board.hf_repo, "commit": w.commit, "commit_date": w.commit_date,
             "base_commit": w.base_commit, "base_commit_date": w.base_commit_date,
@@ -81,7 +97,13 @@ def build(end: dt.datetime, boards=BOARDS) -> dict:
     text, lead = digest.body(weeks, cov, end)
     meta["lead"] = {k: (v if k != "items" else [it.key for it in v]) for k, v in lead.items()}
     meta["collapsed"] = [{"kept": it.url, "also": it.also} for w in weeks for it in w.items if it.also]
-    return {"meta": meta, "subject": digest.subject(end), "body": text}
+    subj = digest.subject(lead)
+    problems = digest.subject_problems(subj, lead)
+    if problems:   # never expected: subject() only uses the lead's words; say so and send the name alone
+        print(f"WARNING subject {subj!r}: {'; '.join(problems)}; using the name alone", file=sys.stderr)
+        meta["subject_problems"] = problems
+        subj = digest.subject_name()
+    return {"meta": meta, "subject": subj, "body": text}
 
 
 def main(argv=None) -> int:
@@ -126,6 +148,7 @@ def main(argv=None) -> int:
         print(json.dumps({"topic": TOPIC, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
         if a.mode == "send" and not a.example and posts.was_sent(r):
             p = posts.write_post(Path("."), TOPIC, SLUG, e["meta"]["edition"], e["subject"], e["body"])
+            add_front_matter(p, PERIOD_KEY, e["meta"]["period"])
             print(json.dumps({"post": str(p)}))
     if held:
         print("HELD: the scheduled send was saved as a draft because no mirror was refreshed; failing the run",

@@ -10,7 +10,25 @@ topic: Board decisions this week
 repo_url: https://github.com/abigailhaddad/boards-weekly
 
 text:
-  subject: "Board decisions: week ending {date}"
+  # The subject (2026-11-30: no date, since the email's own date shows it): the topic's readable name, then a short
+  # line from the lead, from words the lead already shows (digest.subject). The first of the lead's options that fits
+  # digest.SUBJECT_MAX_CHARS is used. The week the edition covers is `period`, written to the run's JSON and to the
+  # post's front matter, where the hub reads it (it used to take it from the subject).
+  subject: "{name}: {top}"
+  subject_name: Board decisions
+  # a decision lead (by tier): what kind of decision it is; {case} is its case name as the email shows it
+  subject_tier:
+    1: precedential MSPB decision
+    2: CBCA full-Board decision
+    3: HHS DAB Appellate Division decision
+    4: FLRA Authority decision
+    5: DOL ARB decision
+    6: published NLRB Board decision
+  subject_case: "{label} in {case}"
+  subject_batch: "more {board} decisions than usual"   # {board}: the board's short name
+  subject_list: "new decisions from {boards}"          # {boards}: short names
+  subject_list_long: new decisions from several boards  # when the short names don't fit
+  period: "Week ending {date}"
   example_prefix: "[Example] "
   and: " and "
   the_board: "the {name}"
