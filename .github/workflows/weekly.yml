@@ -4,13 +4,11 @@
 # Secrets: BUTTONDOWN_API_KEY (draft/send), PREVIEW_TO (example runs: the only address a test copy goes to).
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
 # A week with nothing new sends nothing. Mode dry-run (default for manual runs) writes out/ only.
-# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the Friday run on time with a dispatch,
-# scheduled: true, which acts exactly as the scheduled run.
+# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the run Fridays 9:00 am Eastern with a
+# dispatch, scheduled: true, which is the scheduled run.
 name: Weekly board decisions
 
 on:
-  schedule:
-    - cron: "0 14 * * 5"   # Friday 14:00 UTC
   workflow_dispatch:
     inputs:
       end:

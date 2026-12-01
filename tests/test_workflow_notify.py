@@ -48,3 +48,4 @@ def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
     assert step["with"]["scheduled"] == "${{ inputs.scheduled }}"
     text = (ROOT / ".github" / "workflows" / "weekly.yml").read_text()
     assert "event_name" not in text and "github.event.schedule" not in text
+    assert set(WF[True]) == {"workflow_dispatch"}   # only the Worker schedules: no GitHub schedule
