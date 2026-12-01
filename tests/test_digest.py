@@ -309,3 +309,18 @@ def test_cut_at_word_has_no_ellipsis_or_dangling_word():
 
 def test_period_is_the_week_ending_label():
     assert digest.period(END) == "Week ending Nov 27"
+
+
+def test_a_capped_section_says_how_many_more_and_a_full_one_does_not():
+    # 2026-12-01: a list cut by Board.cap must say how many it left out; nothing when all fit
+    b = BY_KEY["mspb"]
+    for n in (b.cap + 5, b.cap):
+        items = [item("mspb", None, f"Case {i:02d}", section="Nonprecedential decisions") for i in range(n)]
+        text, lead = digest.body([week("mspb", items, typical=float(n))], COVERED, END)
+        sec = text.split("*Nonprecedential decisions*", 1)[1].split("\n\n", 1)[0]
+        listed = [x for x in sec.splitlines() if x.startswith("- ") and "Plus" not in x]
+        assert len(listed) == min(n, b.cap)
+        more = digest.t("more_line", n=n - b.cap, url=b.listing_url)
+        assert (more in sec) == (n > b.cap) and ("Plus" in sec) == (n > b.cap)
+        if n > b.cap:
+            assert "- Plus 5 more: [the board's list](" in sec
