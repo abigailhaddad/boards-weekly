@@ -4,6 +4,8 @@
 # Secrets: BUTTONDOWN_API_KEY (draft/send), PREVIEW_TO (example runs: the only address a test copy goes to).
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
 # A week with nothing new sends nothing. Mode dry-run (default for manual runs) writes out/ only.
+# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the Friday run on time with a dispatch,
+# scheduled: true, which acts exactly as the scheduled run.
 name: Weekly board decisions
 
 on:
@@ -21,6 +23,10 @@ on:
         default: dry-run
       example:
         description: "Example: save a labelled draft and email a test copy to the PREVIEW_TO secret only (overrides mode)"
+        type: boolean
+        default: false
+      scheduled:
+        description: "Act as the scheduled run (used by the newsletter-cron Worker)"
         type: boolean
         default: false
 
@@ -57,7 +63,7 @@ jobs:
       - name: Draft or send
         # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to; a dry-run
         # dispatch skips this step. A held send exits 3 and fails the step.
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@7c65d3f1c9b25b140b2490a945640b1497d803ae
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
         env:
           END: ${{ inputs.end }}
         with:
@@ -65,6 +71,7 @@ jobs:
           example: ${{ inputs.example }}
           mode: ${{ inputs.mode }}
           send-enabled: ${{ vars.SEND_ENABLED }}
+          scheduled: ${{ inputs.scheduled }}
           preview-to: ${{ secrets.PREVIEW_TO }}
           skip-dry-run: true
       - name: Keep the email and log
@@ -96,11 +103,12 @@ jobs:
   notify:
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@7c65d3f1c9b25b140b2490a945640b1497d803ae
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@403906cd2f21644cdf8ec2ed8371ce395027fd9c
     permissions:
       issues: write
     with:
       result: ${{ needs.week.result }}
+      scheduled: ${{ inputs.scheduled == true }}
       title: Weekly board decisions run failed
       example: ${{ inputs.example == true }}
       mode: ${{ inputs.mode || '' }}
