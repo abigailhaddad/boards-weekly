@@ -16,7 +16,10 @@ text:
   # post's front matter, where the hub reads it (it used to take it from the subject).
   subject: "{name}: {top}"
   subject_name: Board decisions
-  # a decision lead (by tier): what kind of decision it is; {case} is its case name as the email shows it
+  # a decision lead (by tier): what kind of decision it is, and, when the lead says what kind of case it is (its first
+  # `about`, as the email shows it) and subject_kinds has short words for that, "{label} on {kind}". Never the case
+  # name (2026-12-01: the Nov 23 subject was "Board decisions: Seantoya Hinton v. Department of Agriculture", a raw
+  # caption naming the appellant).
   subject_tier:
     1: precedential MSPB decision
     2: CBCA full-Board decision
@@ -24,7 +27,30 @@ text:
     4: FLRA Authority decision
     5: DOL ARB decision
     6: published NLRB Board decision
-  subject_case: "{label} in {case}"
+  subject_kind: "{label} on {kind}"
+  # The lead's case type (MSPB: mspb_case_kinds and mspb_case_codes below, as the email shows them) in a few words
+  # for the subject, short enough that "precedential MSPB decision on <words>" fits digest.SUBJECT_MAX_CHARS. A case
+  # type not listed gives the label alone.
+  subject_kinds:
+    appeal of a removal, suspension or other adverse action: adverse action appeal
+    appeal of a removal or demotion for poor performance: poor performance appeal
+    whistleblower reprisal appeal: whistleblower appeal
+    appeal of a probationary firing: probationary firing
+    appeal over return to work after an injury: return-to-work appeal
+    veterans' preference appeal: veterans' preference
+    military service reemployment appeal: reemployment appeal
+    appeal of a VA removal, demotion or suspension (38 U.S.C. 714): VA disciplinary appeal
+    retirement appeal (CSRS): CSRS retirement appeal
+    retirement appeal (FERS): FERS retirement appeal
+    retirement overpayment appeal (FERS): FERS overpayment appeal
+    disability retirement appeal (FERS): disability retirement
+    reduction-in-force appeal: reduction in force
+    suitability action appeal: suitability action
+    review of an arbitrator's decision: arbitration review
+    agency action against an administrative law judge: action against a judge
+    Special Counsel stay request: Special Counsel stay
+    Special Counsel corrective action: corrective action
+    Special Counsel disciplinary action: disciplinary action
   subject_batch: "more {board} decisions than usual"   # {board}: the board's short name
   subject_list: "new decisions from {boards}"          # {boards}: short names
   subject_list_long: new decisions from several boards  # when the short names don't fit

@@ -13,10 +13,10 @@ Within a tier, the decision with the latest date leads (ties: alphabetical by ti
 below. The lead sits under a "Top item" heading (rules 1-3; rule 4 is an opening line with no heading). The
 lead has at most one number. Headings have none.
 
-The subject is the topic's name and a short line from the lead (subject()): the lead decision's kind and case
-name, the board with the large batch, or the boards with new decisions. It has no date (the week is `period`, in
-the run's JSON and the post's front matter) and no number the lead decision's own text doesn't have
-(subject_problems()).
+The subject is the topic's name and a short line from the lead (subject()): the lead decision's kind and the kind
+of case (never the case name, which names people), the board with the large batch, or the boards with new
+decisions. It has no date (the week is `period`, in the run's JSON and the post's front matter) and no number the
+lead decision's own text doesn't have (subject_problems()).
 
 Each decision's link text is its short identifier (citation, docket or case number), never its case name.
 The notes at the end name, in one place, the boards with no new decisions and the boards that weren't checked
@@ -232,8 +232,8 @@ def subject_options(lead: dict | None) -> list[str]:
     if lead["kind"] == "tier":
         top = lead_top(lead)
         label = TEXT["subject_tier"][lead["tier"]]
-        case = top.title if top.title and top.title != cite_of(top) else ""
-        return ([t("subject_case", label=label, case=case), case] if case else []) + [label]
+        kind = TEXT["subject_kinds"].get(top.about[0]) if top.about else None
+        return ([t("subject_kind", label=label, kind=kind)] if kind else []) + [label]
     if lead["kind"] == "batch":
         return [t("subject_batch", board=BY_KEY[lead["board"]].short)]
     names = [BY_KEY[k].short for k in lead["boards"]]
@@ -244,7 +244,7 @@ def subject_options(lead: dict | None) -> list[str]:
 
 
 def subject(lead: dict | None) -> str:
-    """'Board decisions: precedential MSPB decision in Smith v. Army': the first option that fits
+    """'Board decisions: precedential MSPB decision on adverse action appeal': the first option that fits
     SUBJECT_MAX_CHARS; with no lead, the name alone."""
     room = subject_room()
     opts = subject_options(lead)

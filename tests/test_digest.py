@@ -242,19 +242,39 @@ def test_top_item_heads_a_decision_or_batch_lead_only():
 
 # ---------- the subject (2026-11-30: no date; the topic's name and a short line from the lead) ----------
 
-def test_subject_names_the_lead_decision_and_has_no_date():
-    lead = {"kind": "tier", "tier": 1, "items": [item("mspb", 1, "Smith v. Army")]}
+def test_subject_names_the_kind_of_decision_and_case_never_the_case_name():
+    smith = item("mspb", 1, "Smith v. Army")
+    lead = {"kind": "tier", "tier": 1, "items": [smith]}
+    assert digest.subject(lead) == "Board decisions: precedential MSPB decision"   # no case type: the kind alone
+    smith.about = ["whistleblower reprisal appeal", "opinion and order"]
     subj = digest.subject(lead)
-    assert subj == "Board decisions: precedential MSPB decision in Smith v. Army"
-    assert not digest.subject_problems(subj, lead)
+    assert subj == "Board decisions: precedential MSPB decision on whistleblower appeal"
+    assert "Smith" not in subj and not digest.subject_problems(subj, lead)
 
 
 def test_subject_of_the_real_nov_27_lead():
+    """2026-12-01 review: the Nov 23 subject was "Board decisions: Seantoya Hinton v. Department of Agriculture", the
+    raw caption, naming the appellant. 2026 MSPB 11 as the mirror gave it: an adverse action appeal, opinion and order."""
     hinton = item("mspb", 1, "Seantoya Hinton v. Department of Agriculture")
     hinton.cite = "2026 MSPB 11"
+    hinton.about = ["appeal of a removal, suspension or other adverse action", "opinion and order"]
     lead = {"kind": "tier", "tier": 1, "items": [hinton]}
-    # "precedential MSPB decision in ..." is 74 characters with the name; the case name alone fits
-    assert digest.subject(lead) == "Board decisions: Seantoya Hinton v. Department of Agriculture"
+    assert digest.subject(lead) == "Board decisions: precedential MSPB decision on adverse action appeal"
+    assert "Hinton" not in digest.subject(lead)
+
+
+def test_every_listed_case_type_fits_and_every_mspb_type_is_listed():
+    kinds = digest.TEXT["subject_kinds"]
+    shown = list(digest.TEXT["mspb_case_kinds"].values()) + list(digest.TEXT["mspb_case_codes"].values())
+    assert set(shown) == set(kinds)
+    for tier in range(1, 7):
+        for about in kinds:
+            it = item("mspb", tier, "Somebody v. Agency")
+            it.about = [about]
+            subj = digest.subject({"kind": "tier", "tier": tier, "items": [it]})
+            assert len(subj) <= digest.SUBJECT_MAX_CHARS and "Somebody" not in subj
+            if tier == 1:
+                assert subj.endswith(" on " + kinds[about]), subj
 
 
 def test_subject_never_cuts_a_case_name():
