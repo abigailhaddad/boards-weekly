@@ -225,6 +225,7 @@ def test_decisions_without_text_are_plain_lines_and_say_why():
 
 def test_load_texts_reads_each_board_and_flags_stubs_and_partial_text(monkeypatch):
     monkeypatch.setattr(summaries, "file_exists", lambda repo, rev, path: True)
+    monkeypatch.setattr(summaries, "TEXT_SOURCES", {k: v for k, v in summaries.TEXT_SOURCES.items() if k != "nlrb"})
     a, b, c = item(n=1), item(n=2), item(n=3)
     rows = pd.DataFrame([{"id": a.key, "text": TEXT, "text_status": "ok"},
                          {"id": b.key, "text": "short", "text_status": "ok"},
@@ -240,8 +241,9 @@ def test_load_texts_reads_each_board_and_flags_stubs_and_partial_text(monkeypatc
     assert out["https://example.gov/nlrb/9-A v. B"] == {"text": None, "why": "no_text_source"}
 
 
-def test_nlrb_has_no_text_source_and_dab_reads_its_three_files():
-    assert "nlrb" not in summaries.TEXT_SOURCES
+def test_every_board_has_a_text_source_and_dab_reads_its_three_files():
+    assert set(summaries.TEXT_SOURCES) == {"mspb", "flra", "nlrb", "cbca", "arb", "dab"}
+    assert summaries.TEXT_SOURCES["nlrb"] == (summaries.TextSource("text.parquet", "record_id", "text", "text_status"),)
     assert [s.path for s in summaries.TEXT_SOURCES["dab"]] == ["dab.parquet", "council.parquet", "alj.parquet"]
 
 

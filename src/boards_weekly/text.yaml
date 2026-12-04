@@ -237,7 +237,7 @@ text:
   worth_knowing: "## Worth knowing"
   also_decided: "## Also decided"
   plain_heading: "## Listed without a summary"
-  plain_intro: "These have no summary: the decision's text wasn't available yet, a summary didn't pass the checks, or the board's site asks automated tools not to read its decisions."
+  plain_intro: "These have no summary: the decision's text wasn't available yet, or a summary didn't pass the checks."
   worth_line: "- {decision} ({board}): {what} *Why:* {crux}"
   also_line: "- {decision}: {what}"
   decision_bold: "**{title}**, [{cite}]({url})"

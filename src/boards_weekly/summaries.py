@@ -21,7 +21,8 @@ per week, most important first (the rest are plain lines, logged); with no ANTHR
 MAX_API_ERRORS API errors in a row, the email is built without summaries, the problem is logged and recorded in the
 JSON (`summary_run.errors`), and checks/mirror_health.py fails the run afterwards.
 
-NLRB has no text source: the NLRB's robots.txt disallows fetching its documents, so its decisions stay plain lines.
+NLRB text: the NLRB's robots.txt disallows its documents; the owner decided on 2026-12-04 that the mirror reads them
+anyway (public records, no API, fetched politely), so NLRB decisions get summaries like the others.
 """
 from __future__ import annotations
 
@@ -74,7 +75,7 @@ TEXT_SOURCES: dict[str, tuple[TextSource, ...]] = {
     "cbca": (TextSource("data/decisions.parquet", "id", "text", "text_status"),),
     "arb": (TextSource("decision_text.parquet", "decision_id", "text", "text_status"),),
     "dab": tuple(TextSource(p, "id") for p in ("dab.parquet", "council.parquet", "alj.parquet")),
-    # nlrb: none (robots.txt disallows fetching its documents)
+    "nlrb": (TextSource("text.parquet", "record_id", "text", "text_status"),),
 }
 
 
