@@ -18,6 +18,11 @@ of case (never the case name, which names people), the board with the large batc
 decisions. It has no date (the week is `period`, in the run's JSON and the post's front matter) and no number the
 lead decision's own text doesn't have (subject_problems()).
 
+Below the lead, the body has three parts, most important first (group_of): Board-level decisions (those with a lead
+tier), the boards' other decisions, and administrative law judge decisions. Within a part, boards keep their usual
+order (the lead's board first) and each board's section has an italic line. In a section, COLLAPSE_MIN or more
+decisions sharing every detail but their number are one line (section_lines), after the decisions that differ.
+
 Each decision's link text is its short identifier (citation, docket or case number), never its case name.
 The notes at the end name, in one place, the boards with no new decisions and the boards that weren't checked
 (their mirror didn't refresh this week, or couldn't be read), so no board is left out without a word.
@@ -26,7 +31,6 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from itertools import groupby
 
 from topic_mail import footer, how_url
 
@@ -34,6 +38,7 @@ from .boards import BOARDS, BY_KEY, Item
 from .snapshot import BoardWeek
 from .text import TEXT, YAML, t
 
+COLLAPSE_MIN = 3  # this many decisions alike (section_lines) become one line
 LATE_DAYS = 7     # a decision dated this many days or more before the window says it was only now first seen
 BATCH_MIN = 10
 BATCH_RATIO = 3.0
@@ -130,13 +135,60 @@ def lead_text(lead: dict, ref: dt.date) -> str:
     return t("lead_list", boards=listed)
 
 
+def when(it: Item, ref: dt.date, start: dt.date | None = None) -> str:
+    """The decision's date; start is the window's first day, and a decision dated LATE_DAYS or more before it says
+    it was only now seen."""
+    d = fmt_date(it.date, ref)
+    return t("late_date", date=d) if start and it.date and (start - it.date).days >= LATE_DAYS else d
+
+
 def line(it: Item, ref: dt.date, start: dt.date | None = None) -> str:
-    """start: the window's first day; a decision dated LATE_DAYS or more before it says it was only now seen."""
     det = ", ".join(d for d in it.details if d != it.cite)
-    when = fmt_date(it.date, ref)
-    if start and it.date and (start - it.date).days >= LATE_DAYS:
-        when = t("late_date", date=when)
-    return f"- {named(it)}" + (f", {det}" if det else "") + f" ({when})"
+    return f"- {named(it)}" + (f", {det}" if det else "") + f" ({when(it, ref, start)})"
+
+
+GROUPS = ("board", "other", "alj")
+ALJ_SECTIONS = {TEXT["nlrb_sections"]["alj"], TEXT["dab_sections"]["alj"]}
+
+
+def group_of(it: Item) -> str:
+    """Which part of the body a decision goes in: a decision with a lead tier is the board's own (precedential,
+    published, full-Board, Appellate Division, Authority, ARB); an administrative law judge's; or any other."""
+    if it.tier is not None:
+        return "board"
+    return "alj" if it.section in ALJ_SECTIONS else "other"
+
+
+def shared(it: Item) -> tuple:
+    """What a decision has in common with others like it: every detail but its own number."""
+    return (it.section, tuple(d for d in it.details if d != it.cite))
+
+
+def many_line(group: list[Item], ref: dt.date, start: dt.date | None) -> str:
+    what = ", ".join(shared(group[0])[1])
+    cases = TEXT["many_sep"].join(t("many_case", decision=named(it), date=when(it, ref, start)) for it in group)
+    return t("many_line", what=what[:1].upper() + what[1:], n=len(group), cases=cases)
+
+
+def section_lines(group: list[Item], b, ref: dt.date, start: dt.date | None) -> list[str]:
+    """One section's lines. Decisions alike in every detail but their number (shared), when there are COLLAPSE_MIN
+    or more, are one line; the decisions that differ come first, in their usual order, then the alike groups, the
+    largest first. At most b.cap lines, and at most b.cap cases on one line; a "plus N more" line counts every
+    decision left out."""
+    alike: dict[tuple, list[Item]] = {}
+    for it in sorted(group, key=sort_key):
+        alike.setdefault(shared(it), []).append(it)
+    is_many = lambda g: len(g) >= COLLAPSE_MIN and bool(shared(g[0])[1])
+    entries = [[it] for it in sorted((it for g in alike.values() if not is_many(g) for it in g), key=sort_key)]
+    entries += sorted((g for g in alike.values() if is_many(g)), key=lambda g: -len(g))
+    out, shown = [], 0
+    for g in entries[:b.cap]:
+        take = g[:b.cap]
+        out.append(line(take[0], ref, start) if len(take) == 1 else many_line(take, ref, start))
+        shown += len(take)
+    if len(group) > shown:
+        out.append(t("more_line", n=len(group) - shown, url=b.listing_url))
+    return out
 
 
 def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str, dict]:
@@ -152,22 +204,17 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
     top = lead_top(lead)
     first = lead.get("board") or (top.board if top else None)
     order = sorted(shown, key=lambda w: (w.board.key != first, [b.key for b in BOARDS].index(w.board.key)))
-    for w in order:
-        b = w.board
-        rest = [it for it in w.items if it is not top]   # the lead's decision isn't listed again
-        if not rest:
-            continue
-        parts.append(f"## {b.name}")
-        items = sorted(rest, key=lambda it: ([s for s in section_order(rest)].index(it.section), sort_key(it)))
-        for section, group in groupby(items, key=lambda it: it.section):
-            group = list(group)
-            # The blank line matters: Buttondown runs a list into the line above it when there is none, so the
-            # Dec 4 email showed each board's decisions as one paragraph joined by " - ".
-            sec = [f"*{section}*", ""]
-            sec += [line(it, ref, start) for it in group[:b.cap]]
-            if len(group) > b.cap:
-                sec.append(t("more_line", n=len(group) - b.cap, url=b.listing_url))
-            parts.append("\n".join(sec))
+    for g in GROUPS:
+        part = []
+        for w in order:
+            mine = [it for it in w.items if it is not top and group_of(it) == g]   # the lead isn't listed again
+            for section in section_order(mine):
+                label = w.board.name if section == TEXT["groups"][g] else \
+                    t("board_section", board=w.board.name, section=section)
+                lines = section_lines([it for it in mine if it.section == section], w.board, ref, start)
+                part.append("\n".join([f"*{label}*", ""] + lines))   # the blank line: Buttondown needs it before a list
+        if part:
+            parts += [f"## {TEXT['groups'][g]}"] + part
     notes = []
     back = [(w.board.short, len(w.backfill)) for w in weeks if w.backfill]
     if back:

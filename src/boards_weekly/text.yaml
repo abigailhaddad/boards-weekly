@@ -86,6 +86,21 @@ text:
   lead_list: "New this week: decisions from {boards}."
 
   more_line: "- Plus {n} more: [the board's list]({url})"
+  # The body has three parts, most important first (digest.group_of): decisions by a board itself (precedential,
+  # published, full-Board, Appellate Division, Authority), then the boards' other decisions, then administrative law
+  # judges'. Within a part, each board and section gets an italic line, "{board}: {section}" (just the board when the
+  # section says the same as the part's heading).
+  groups:
+    board: Board-level decisions
+    other: Other decisions
+    alj: Administrative law judge decisions
+  board_section: "{board}: {section}"
+  # COLLAPSE_MIN or more decisions in one section that share every detail but their number (MSPB: the same kind of
+  # case and order) are one line: what they share, how many, then each case. Cases that differ come first. A
+  # section has at most the board's cap of lines (12), and a line at most that many cases.
+  many_line: "- {what} ({n} decisions): {cases}"
+  many_case: "{decision} ({date})"
+  many_sep: "; "
   note_backfill: "Also added to the mirrors this week but dated more than a year earlier, so not listed: {items}."
   note_rebuilt: "Rebuilt this week, so new decisions aren't listed: {boards}."
   note_not_covered: "Not checked this week: {gaps}."
