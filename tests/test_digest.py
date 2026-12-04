@@ -337,10 +337,23 @@ def test_a_capped_section_says_how_many_more_and_a_full_one_does_not():
     for n in (b.cap + 5, b.cap):
         items = [item("mspb", None, f"Case {i:02d}", section="Nonprecedential decisions") for i in range(n)]
         text, lead = digest.body([week("mspb", items, typical=float(n))], COVERED, END)
-        sec = text.split("*Nonprecedential decisions*", 1)[1].split("\n\n", 1)[0]
+        sec = text.split("*Nonprecedential decisions*\n\n", 1)[1].split("\n\n", 1)[0]
         listed = [x for x in sec.splitlines() if x.startswith("- ") and "Plus" not in x]
         assert len(listed) == min(n, b.cap)
         more = digest.t("more_line", n=n - b.cap, url=b.listing_url)
         assert (more in sec) == (n > b.cap) and ("Plus" in sec) == (n > b.cap)
         if n > b.cap:
             assert "- Plus 5 more: [the board's list](" in sec
+
+
+def test_every_list_starts_after_a_blank_line():
+    """Buttondown joins a list onto the line above it unless a blank line separates them (the Dec 4 email showed
+    each section's decisions as one paragraph)."""
+    ws = [week("mspb", [item("mspb", 1, "Smith v. Army", details=("2026 MSPB 12",))]
+                + [item("mspb", None, f"P{i} v. Navy", section="Nonprecedential decisions") for i in range(3)]),
+          week("nlrb", [item("nlrb", 6, f"Co {i}", section="Board decisions (published)") for i in range(2)]
+                + [item("nlrb", None, f"U{i}", section="Board decisions (unpublished)") for i in range(2)])]
+    text, _ = digest.body(ws, COVERED, END)
+    lines = text.split("\n")
+    bad = [a for a, b in zip(lines, lines[1:]) if b.startswith("- ") and a.strip() and not a.startswith("- ")]
+    assert text.count("\n- ") >= 6 and not bad, bad

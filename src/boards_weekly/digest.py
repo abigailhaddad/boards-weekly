@@ -161,7 +161,9 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
         items = sorted(rest, key=lambda it: ([s for s in section_order(rest)].index(it.section), sort_key(it)))
         for section, group in groupby(items, key=lambda it: it.section):
             group = list(group)
-            sec = [f"*{section}*"]
+            # The blank line matters: Buttondown runs a list into the line above it when there is none, so the
+            # Dec 4 email showed each board's decisions as one paragraph joined by " - ".
+            sec = [f"*{section}*", ""]
             sec += [line(it, ref, start) for it in group[:b.cap]]
             if len(group) > b.cap:
                 sec.append(t("more_line", n=len(group) - b.cap, url=b.listing_url))
