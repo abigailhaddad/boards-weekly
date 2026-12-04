@@ -9,7 +9,7 @@ from boards_weekly import run
 def fake(monkeypatch, covered):
     meta = {"edition": "2026-11-23", "quiet": False,
             "boards": {"mspb": {"listed": 1, "coverage": {"covered": covered}}}}
-    monkeypatch.setattr(run, "build", lambda end: {"meta": meta, "subject": "S", "body": "B"})
+    monkeypatch.setattr(run, "build", lambda end, **kw: {"meta": meta, "subject": "S", "body": "B"})
     modes = []
     tm = types.ModuleType("topic_mail")
     tm.send = lambda topic, subject, body, edition, mode, preview_to: modes.append(mode) or {"action": "draft"}

@@ -24,7 +24,7 @@ def test_send_writes_the_period_into_the_post(tmp_path, monkeypatch):
     end = "2026-11-27T14:00:00Z"
     meta = {"edition": "2026-11-23", "period": "Week ending Nov 27", "quiet": False,
             "boards": {"mspb": {"listed": 1, "coverage": {"covered": True}}}}
-    monkeypatch.setattr(run, "build", lambda e: {"meta": meta, "subject": "Board decisions: X v. Y", "body": "B"})
+    monkeypatch.setattr(run, "build", lambda e, **kw: {"meta": meta, "subject": "Board decisions: X v. Y", "body": "B"})
     monkeypatch.setattr(topic_mail, "send", lambda *a, **k: {"action": "sent", "status": "about_to_send"})
     assert run.main(["--end", end, "--mode", "send", "--out", str(tmp_path / "out")]) == 0
     meta_out, _ = posts.parse_front_matter((tmp_path / "posts" / "boards" / "2026-11-23.md").read_text())

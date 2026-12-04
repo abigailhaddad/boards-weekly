@@ -22,7 +22,8 @@ def test_methods_names_exactly_the_boards_in_the_code():
 # methods/boards.md links to the code that holds the rules instead of repeating them: no model ids, no dollar amounts,
 # no numbers, and no term, label or pattern copied from the rules code (topic_mail.checks).
 # boards.py is left out: the page names the boards on purpose (checked above).
-METHODS_RULES = [ROOT / f for f in ("src/boards_weekly/snapshot.py", "src/boards_weekly/digest.py", "src/boards_weekly/coverage.py", "src/boards_weekly/run.py")]
+METHODS_RULES = [ROOT / f for f in ("src/boards_weekly/snapshot.py", "src/boards_weekly/digest.py", "src/boards_weekly/coverage.py", "src/boards_weekly/run.py",
+                                                       "src/boards_weekly/summaries.py")]
 
 
 def test_methods_hard_codes_nothing():

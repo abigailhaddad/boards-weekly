@@ -1,6 +1,6 @@
 # boards-weekly
 
-The weekly "Board decisions this week" topic of the Federal Data Stories newsletter: decisions newly recorded in the Hugging Face mirrors of several federal boards' websites. Written by code only.
+The weekly "Board decisions this week" topic of the Federal Data Stories newsletter: decisions newly recorded in the Hugging Face mirrors of several federal boards' websites. For each decision whose text is in its mirror, Claude writes what happened and why; code accepts it only if every quote and detail checks against the decision's own text, so nothing unchecked is printed. Everything else is written by code.
 
 ## Links
 
@@ -16,6 +16,7 @@ The weekly "Board decisions this week" topic of the Federal Data Stories newslet
 - Whether each mirror refreshed: [src/boards_weekly/coverage.py](src/boards_weekly/coverage.py)
 - The email: [src/boards_weekly/digest.py](src/boards_weekly/digest.py), [src/boards_weekly/run.py](src/boards_weekly/run.py), sent through [topic-mail](https://github.com/abigailhaddad/topic-mail)
 - Email wording (topic name, subject, board names, headings, labels, every sentence): [src/boards_weekly/text.yaml](src/boards_weekly/text.yaml)
+- Summaries (the prompt is in text.yaml; the model, the checks, the cap and the cache are in the code): [src/boards_weekly/summaries.py](src/boards_weekly/summaries.py)
 - Independent recount: [checks/independent.py](checks/independent.py)
 - Schedule and send rules: [.github/workflows/weekly.yml](.github/workflows/weekly.yml)
 
@@ -23,8 +24,10 @@ The weekly "Board decisions this week" topic of the Federal Data Stories newslet
 
 ```bash
 pip install -e ".[test,check]"
+export ANTHROPIC_API_KEY=...                  # without it the email is built without summaries
 boards-weekly --out out                       # dry run for the latest week, sends nothing
 python checks/independent.py out/<week>.json  # recount with separate code
+python checks/mirror_health.py out/<week>.json out/<week>.md   # mirror text, summaries made, the email's lists and links
 pytest
 ```
 

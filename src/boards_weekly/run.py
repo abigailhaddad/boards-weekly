@@ -23,7 +23,7 @@ from pathlib import Path
 
 from topic_mail import HELD_EXIT, posts
 
-from . import coverage, digest
+from . import coverage, digest, summaries
 from .boards import BOARDS
 from .snapshot import board_week
 from .text import TOPIC, t
@@ -66,7 +66,16 @@ def add_front_matter(path: Path, key: str, value: str) -> bool:
     return True
 
 
-def build(end: dt.datetime, boards=BOARDS) -> dict:
+def prior_summaries(out: Path | None, end: dt.datetime) -> dict:
+    """The summaries an earlier run of this week saved in out/ (what a rerun reuses instead of paying again)."""
+    f = out / f"{edition(end)}.json" if out else None
+    try:
+        return json.loads(f.read_text()).get("summaries") or {} if f and f.exists() else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def build(end: dt.datetime, boards=BOARDS, out: Path | None = None) -> dict:
     start = end - dt.timedelta(days=7)
     weeks, cov = [], {}
     for b in boards:
@@ -94,7 +103,11 @@ def build(end: dt.datetime, boards=BOARDS) -> dict:
     meta["quiet"] = not any(w.items for w in weeks)
     if meta["quiet"]:
         return {"meta": meta, "subject": None, "body": None}
-    text, lead = digest.body(weeks, cov, end)
+    for w in weeks:
+        w.items = digest.collapse(w.items)   # summaries are of the decisions as listed
+    sm = summaries.summarize(weeks, summaries.load_texts(weeks), prior=prior_summaries(out, end))
+    meta["summaries"], meta["summary_run"] = sm["records"], sm["run"]
+    text, lead = digest.body(weeks, cov, end, sm["shown"])
     meta["lead"] = {k: (v if k != "items" else [it.key for it in v]) for k, v in lead.items()}
     meta["collapsed"] = [{"kept": it.url, "also": it.also} for w in weeks for it in w.items if it.also]
     subj = digest.subject(lead)
@@ -125,7 +138,7 @@ def main(argv=None) -> int:
     if end > now:
         ap.error(f"--end {end.isoformat()} is in the future; the week would be incomplete")
 
-    e = build(end)
+    e = build(end, out=a.out)
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / e["meta"]["edition"]
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=2, default=str))
