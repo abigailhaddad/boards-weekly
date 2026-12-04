@@ -155,10 +155,11 @@ def test_lead_decision_is_not_listed_again():
     other = item("mspb", None, "Jeffrey Joles v. DHS", section="Nonprecedential decisions")
     text, _ = digest.body([week("mspb", [lead, other]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
     assert text.count(lead.url) == 1 and text.split("\n\n")[1].count(lead.url) == 1
-    assert "Jeffrey Joles" in text and "## Merit Systems Protection Board" in text
-    # a board whose only decision is the lead gets no heading
+    assert "Jeffrey Joles" in text and "*Merit Systems Protection Board: Nonprecedential decisions*" in text
+    # a board whose only decision is the lead gets no section line, and an empty part gets no heading
     text, _ = digest.body([week("mspb", [lead]), week("nlrb", [item("nlrb", None, "N")])], COVERED, END)
-    assert "## Merit Systems Protection Board" not in text and text.count(lead.url) == 1
+    assert "*Merit Systems Protection Board" not in text and text.count(lead.url) == 1
+    assert "## Board-level decisions" not in text
 
 
 def test_flra_not_refreshed_is_named_as_not_checked_and_logged(monkeypatch, capsys):
@@ -335,12 +336,88 @@ def test_a_capped_section_says_how_many_more_and_a_full_one_does_not():
     # 2026-12-01: a list cut by Board.cap must say how many it left out; nothing when all fit
     b = BY_KEY["mspb"]
     for n in (b.cap + 5, b.cap):
-        items = [item("mspb", None, f"Case {i:02d}", section="Nonprecedential decisions") for i in range(n)]
+        items = [item("mspb", None, f"Case {i:02d}", section="Nonprecedential decisions", details=(f"kind {i}",))
+                 for i in range(n)]
         text, lead = digest.body([week("mspb", items, typical=float(n))], COVERED, END)
-        sec = text.split("*Nonprecedential decisions*", 1)[1].split("\n\n", 1)[0]
+        sec = text.split("Nonprecedential decisions*\n\n", 1)[1].split("\n\n", 1)[0]
         listed = [x for x in sec.splitlines() if x.startswith("- ") and "Plus" not in x]
         assert len(listed) == min(n, b.cap)
         more = digest.t("more_line", n=n - b.cap, url=b.listing_url)
         assert (more in sec) == (n > b.cap) and ("Plus" in sec) == (n > b.cap)
         if n > b.cap:
             assert "- Plus 5 more: [the board's list](" in sec
+
+
+def test_every_list_starts_after_a_blank_line():
+    """Buttondown joins a list onto the line above it unless a blank line separates them (the Dec 4 email showed
+    each section's decisions as one paragraph)."""
+    ws = [week("mspb", [item("mspb", 1, "Smith v. Army", details=("2026 MSPB 12",))]
+                + [item("mspb", None, f"P{i} v. Navy", section="Nonprecedential decisions", details=(f"k{i}",))
+                   for i in range(3)]),
+          week("nlrb", [item("nlrb", 6, f"Co {i}", section="Board decisions (published)") for i in range(2)]
+                + [item("nlrb", None, f"U{i}", section="Board decisions (unpublished)") for i in range(2)])]
+    text, _ = digest.body(ws, COVERED, END)
+    lines = text.split("\n")
+    bad = [a for a, b in zip(lines, lines[1:]) if b.startswith("- ") and a.strip() and not a.startswith("- ")]
+    assert text.count("\n- ") >= 6 and not bad, bad
+
+
+def test_alike_decisions_are_one_line_after_the_ones_that_differ():
+    """Dec 4: ten MSPB final orders in adverse action appeals filled ten lines with the same words."""
+    alike = [item("mspb", None, f"P{i} v. Navy", section="Nonprecedential decisions",
+                  url=f"https://example.gov/a{i}", details=(f"D-{i}", "adverse action", "Final order")) for i in range(4)]
+    for i, it in enumerate(alike):
+        it.cite = f"D-{i}"
+    odd = item("mspb", None, "W v. Army", section="Nonprecedential decisions", details=("D-9", "whistleblower", "Final order"))
+    odd.cite = "D-9"
+    two = [item("mspb", None, f"T{i} v. VA", section="Nonprecedential decisions", url=f"https://example.gov/t{i}",
+                details=(f"E-{i}", "retirement", "Final order")) for i in range(2)]
+    for i, it in enumerate(two):
+        it.cite = f"E-{i}"
+    text, _ = digest.body([week("mspb", alike + [odd] + two)], COVERED, END)
+    lines = [x for x in text.split("\n") if x.startswith("- ")]
+    assert lines[-1].startswith("- Adverse action, Final order (4 decisions): P0 v. Navy, [D-0](")
+    assert all(it.url in lines[-1] for it in alike) and lines[-1].count("(Nov 20)") == 4
+    assert any(x.startswith("- W v. Army") for x in lines[:-1])
+    assert sum(x.startswith("- T") for x in lines) == 2          # two alike stay two lines (COLLAPSE_MIN is 3)
+
+
+def test_every_decision_is_shown_once_or_counted_in_plus_more():
+    """Collapsing and the cap must not lose a decision: each is linked once, or counted by a "plus N more" line."""
+    b = BY_KEY["mspb"]
+    kinds = ["adverse action"] * 20 + [f"kind {i}" for i in range(15)]
+    its = []
+    for i, k in enumerate(kinds):
+        it = item("mspb", None, f"P{i:02d} v. Navy", section="Nonprecedential decisions",
+                  url=f"https://example.gov/c{i}", details=(f"D-{i}", k, "Final order"))
+        it.cite = f"D-{i}"
+        its.append(it)
+    text, _ = digest.body([week("mspb", its)], COVERED, END)
+    shown = sum(text.count(f"(https://example.gov/c{i})") for i in range(len(its)))
+    assert all(text.count(f"(https://example.gov/c{i})") <= 1 for i in range(len(its)))
+    more = int(re.search(r"Plus (\d+) more", text).group(1))
+    assert shown + more == len(its)
+    sec = [x for x in text.split("\n") if x.startswith("- ") and "Plus" not in x]
+    assert len(sec) <= b.cap
+
+
+def test_parts_go_board_level_then_other_then_judges():
+    ws = [week("nlrb", [item("nlrb", None, "Judge case", section="Administrative law judge decisions"),
+                        item("nlrb", None, "Unpub", section="Board decisions (unpublished)"),
+                        item("nlrb", 6, "Pub", section="Board decisions (published)")]),
+          week("flra", [item("flra", 4, "Auth", section="Authority decisions")])]
+    ws[0].items[2].cite = "375 NLRB No. 1"
+    text, lead = digest.body(ws, COVERED, END)
+    heads = [x for x in text.split("\n") if x.startswith("## ")]
+    assert heads == ["## Top item", "## Board-level decisions", "## Other decisions", "## Administrative law judge decisions"]
+    assert "*National Labor Relations Board*" in text   # the judges' part: the board alone, not "...: Administrative law..."
+
+
+def test_flra_parties_drop_role_labels_only():
+    from boards_weekly.boards import flra_parties
+    assert flra_parties("United States Department of the Army, Fort Huachuca, Arizona (Agency) and American Federation "
+                        "of Government Employees, Local 1662 (Union)") == \
+        "Department of the Army, Fort Huachuca, Arizona and American Federation of Government Employees, Local 1662"
+    assert flra_parties("NTEU (Charging Party/Union) and IRS (Respondent)") == "NTEU and IRS"
+    assert flra_parties("Local 75 (75) and United States Air Force (Agency)") == "Local 75 (75) and United States Air Force"
+    assert flra_parties(None) == ""

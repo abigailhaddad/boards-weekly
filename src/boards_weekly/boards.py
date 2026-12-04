@@ -2,7 +2,8 @@
 row becomes one line of the email. Plain code, no model.
 
 Every value shown in the email is a field of the mirror, copied as it is (agency names in capitals are
-put in title case, and case-type labels and codes are put in plain words from text.yaml). Nothing is taken
+put in title case, case-type labels and codes are put in plain words from text.yaml, and FLRA party names lose
+their role labels and the "United States" before "Department": flra_parties). Nothing is taken
 from the text of a decision except HHS DAB's `dispositions`, which the DAB mirror itself derives from each
 decision's closing paragraph (see that dataset's card), and the HHS DAB case name, read from the caption
 line each decision starts with (dab_party).
@@ -145,12 +146,29 @@ def flra_case_type(case_number: str) -> str:
     return FLRA_CASE_TYPES[m.group(1)] if m else ""
 
 
+# The role labels FLRA puts after each party ("(Agency)", "(Charging Party/Union)"): the labels in the Authority
+# mirror on 2026-12-04, alone, plural or joined by "/". Other parentheses ("(75)", "(MAC)") are kept.
+FLRA_ROLES = ("Union", "Agency", "Activity", "Respondent", "Charging Party", "Charging Parties", "Petitioner",
+              "Complainant", "Labor Organization", "Exclusive Representative", "Intervenor", "Incumbent Intervenor",
+              "Incumbent", "Interested Party")
+_ROLE = "(?:%s)s?" % "|".join(sorted(FLRA_ROLES, key=len, reverse=True))   # longest first; plurals too
+_FLRA_ROLE = re.compile(r"\s*\(%s(?:\s*/\s*%s)*\)" % (_ROLE, _ROLE))
+
+
+def flra_parties(s: str) -> str:
+    """'United States Department of the Army, Fort Huachuca, Arizona (Agency) and American Federation of Government
+    Employees, Local 1662 (Union)' -> 'Department of the Army, Fort Huachuca, Arizona and American Federation of
+    Government Employees, Local 1662'. The names already say which is the agency and which the union."""
+    s = _FLRA_ROLE.sub("", clean(s))
+    return " ".join(re.sub(r"\bUnited States (?=Department\b)", "", s).split())
+
+
 def flra_authority_items(df: pd.DataFrame) -> list[Item]:
     out = []
     for r in df.itertuples(index=False):
         out.append(Item(
             board="flra", section=TEXT["flra_authority"],
-            title=clean(r.parties_or_detail) or clean(r.citation), url=clean(r.html_url), key=clean(r.html_url),
+            title=flra_parties(r.parties_or_detail) or clean(r.citation), url=clean(r.html_url), key=clean(r.html_url),
             date=to_date(r.issuance_date),
             details=join(r.citation, r.case_number, flra_case_type(clean(r.case_number)),
                          t("arbitrator", name=clean(r.arbitrator)) if clean(r.arbitrator) else ""),

@@ -96,6 +96,16 @@ jobs:
           done
           exit 1
 
+      - name: Mirror health (fields, decision text, the email's lists and links)
+        # After the send, so a gap never holds up the email; a problem fails the run, which opens an issue.
+        if: always()
+        run: |
+          f=$(ls out/*.json 2>/dev/null | head -1)
+          [ -n "$f" ] || { echo "no run JSON, nothing to check"; exit 0; }
+          md="${f%.json}.md"; [ -f "$md" ] || md=""
+          python checks/mirror_health.py "$f" $md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit ${PIPESTATUS[0]}
+
   # A failed or cancelled run (including a held send, which exits 3) opens an issue, or comments on the open one.
   # Only scheduled runs and real dispatches (not example, not dry-run) notify, so test dispatches don't open issues.
   notify:
