@@ -3,7 +3,7 @@
     python checks/independent.py out/2026-11-23.json
 
 The digest finds commits with huggingface_hub and diffs keys with pandas. This check finds the commits with
-the Hub's REST API (requests), diffs the keys in DuckDB SQL over the files' resolve URLs, and compares the
+the Hub's REST API (requests), diffs the keys in DuckDB SQL over the downloaded files, and compares the
 result with the digest's saved meta (new keys per file). Where a mirror's commit messages carry counts
 (MSPB "+N decisions", NLRB "+N new"), it also sums those over the week's commits. Exit status 1 on any gap.
 """
@@ -14,6 +14,8 @@ import sys
 
 import duckdb
 import requests
+from huggingface_hub import hf_hub_download
+from huggingface_hub.errors import EntryNotFoundError
 
 FILES = {  # board: (hf repo, [(file, key column)])
     "mspb": ("abigailhaddad/mspb-decisions", [("decisions.parquet", "id")]),
@@ -54,13 +56,15 @@ def main(meta_path):
             if base is None or base[0] == cur[0]:
                 new = set()
             else:
-                u = lambda c: f"https://huggingface.co/datasets/{repo}/resolve/{c[0]}/{path}"
+                # whole files downloaded once each (cached by revision): range requests count one by one against
+                # the Hugging Face rate limit
+                u = lambda c: hf_hub_download(repo, path, repo_type="dataset", revision=c[0])
                 try:
                     new = {r[0] for r in con.sql(
                         f"select distinct {key} from read_parquet('{u(cur)}') "
                         f"except select {key} from read_parquet('{u(base)}')").fetchall()}
-                except duckdb.Error as exc:
-                    if "404" in str(exc) or "No files found" in str(exc):
+                except (EntryNotFoundError, duckdb.Error) as exc:   # a file missing at a revision, as before
+                    if isinstance(exc, EntryNotFoundError) or "404" in str(exc) or "No files found" in str(exc):
                         new = set()
                     else:
                         raise

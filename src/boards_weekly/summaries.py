@@ -38,7 +38,7 @@ import pandas as pd
 
 from . import digest
 from .boards import BOARDS, Item
-from .snapshot import file_exists
+from .snapshot import file_exists, local_file
 from .text import YAML
 
 MODEL = "claude-sonnet-5-5"
@@ -81,10 +81,11 @@ TEXT_SOURCES: dict[str, tuple[TextSource, ...]] = {
 # ---------- reading the text from the mirrors ----------
 
 def read_text_rows(repo: str, rev: str, src: TextSource, keys: list[str]) -> pd.DataFrame:
-    from huggingface_hub import HfFileSystem
+    """The text file downloaded whole, once (snapshot.local_file), then filtered here: one request per file, never
+    one per decision."""
     cols = [src.key, src.text] + ([src.status] if src.status else [])
-    with HfFileSystem(token=False).open(f"datasets/{repo}@{rev}/{src.path}", "rb") as fh:
-        return pd.read_parquet(fh, columns=cols, filters=[(src.key, "in", list(keys))])
+    df = pd.read_parquet(local_file(repo, rev, src.path), columns=cols)
+    return df[df[src.key].isin(keys)]
 
 
 def load_texts(weeks, reader: Callable = read_text_rows) -> dict[str, dict]:

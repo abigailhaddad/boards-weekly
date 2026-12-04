@@ -25,6 +25,7 @@ from topic_mail import HELD_EXIT, posts
 
 from . import coverage, digest, summaries
 from .boards import BOARDS
+from . import snapshot
 from .snapshot import board_week
 from .text import TOPIC, t
 
@@ -100,6 +101,7 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None) -> dict:
             "listed_keys": sorted(it.key for it in w.items),
             "coverage": cov[w.board.key]} for w in weeks},
     }
+    meta["hf_requests"] = dict(snapshot.CALLS)   # calls made (a download is a few requests); see snapshot.py
     meta["quiet"] = not any(w.items for w in weeks)
     if meta["quiet"]:
         return {"meta": meta, "subject": None, "body": None}
