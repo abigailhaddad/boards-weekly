@@ -33,6 +33,7 @@ import re
 import sys
 import unicodedata
 from dataclasses import dataclass
+from time import sleep
 from typing import Callable, Literal
 
 import pandas as pd
@@ -44,12 +45,14 @@ from .text import YAML
 
 MODEL = "claude-sonnet-5-5"
 MAX_SUMMARIES = 40        # decisions summarized per week, most important first; the rest are plain lines
-MAX_API_ERRORS = 3        # API errors in a row before the rest of the week is left as plain lines
+MAX_API_ERRORS = 3        # API errors in a row before the pass stops; the stopped decisions get one more pass
+RETRY_PAUSE = 60          # seconds before that second pass (a timeout streak is usually the API, briefly)
 MIN_TEXT_CHARS = 500      # shorter text is a stub (a cover page, an error page), not a decision
 MAX_TEXT_CHARS = 150000   # most of a decision sent to Claude
 MAX_TOKENS = 2000
 WHAT_WORDS, CRUX_WORDS = 34, 56   # the prompt asks for 30 and 50; this much slack for a counting difference
-OK_STATUSES = {"ok", "ok_pdf"}    # the mirrors' text_status values that mean the whole text was read
+OK_STATUSES = {"ok", "ok_pdf", "ok_ocr"}    # the mirrors' text_status values that mean the whole text was read
+                                             # (ok_ocr: a scan, OCR'd; the quote check still holds it to the text)
 SIDES = ("employee or union", "agency or employer", "partly each", "sent back for more proceedings",
          "no ruling on the merits", "no two sides")
 SHOWN = ("shown", "cached")       # statuses whose summary is printed
@@ -226,6 +229,37 @@ def sha(text: str) -> str:
     return hashlib.sha256(text.encode()).hexdigest()
 
 
+def _one(it: Item, rec: dict, text: str, ask: Callable, run: dict, shown: dict) -> bool:
+    """Ask for one decision's summary (one retry if the checks fail) and record the outcome in rec. False on an API
+    error (rec["status"] == "api_error"), True otherwise."""
+    rec.update(model=MODEL, prompt_sha256=PROMPT_SHA, usage={"input_tokens": 0, "output_tokens": 0, "calls": 0})
+    try:
+        answer, u = ask(text)
+        _add(rec, run, u)
+        probs = check(answer, text)
+        rec.update(tries=1, first_problems=probs)
+        if probs:   # one retry, told what failed
+            answer, u = ask(text, {k: answer[k] for k in ("side", "what_happened", "crux", "quotes", "routine")}, probs)
+            _add(rec, run, u)
+            probs = check(answer, text)
+            rec["tries"] = 2
+    except Exception as exc:
+        rec.update(status="api_error", reason=f"{type(exc).__name__}: {str(exc)[:200]}")
+        msg = f"{it.board} {it.cite or it.url}: {type(exc).__name__}"
+        run["errors"].append(msg)
+        print(f"WARNING summaries: {msg}", file=sys.stderr)
+        return False
+    rec.pop("reason", None)
+    rec.update(answer=answer, problems=probs)
+    if probs:
+        rec["status"] = "failed_checks"
+        print(f"summaries: {it.board} {it.cite or it.url} failed its checks twice; plain line", file=sys.stderr)
+    else:
+        rec["status"] = "shown"
+        shown[it.url] = answer
+    return True
+
+
 def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Callable | None = None,
               cap: int | None = None, environ=None) -> dict:
     """Summaries for the week's listed decisions (collapsed already: digest.collapse). Returns
@@ -244,6 +278,7 @@ def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Cal
     items = priority(weeks, lead)
     run["decisions"] = len(items)
     errors_in_a_row, considered = 0, 0
+    retry = []   # (item, text) whose call failed or was skipped after errors: one more pass at the end
     for it in items:
         rec = {"url": it.url, "board": it.board, "cite": it.cite, "title": it.title}
         records[it.url] = rec
@@ -271,36 +306,33 @@ def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Cal
             continue
         if errors_in_a_row >= MAX_API_ERRORS:
             rec.update(status="skipped_after_errors", reason=f"{MAX_API_ERRORS} API errors in a row")
+            retry.append((it, text))
             continue
-        rec.update(model=MODEL, prompt_sha256=PROMPT_SHA, usage={"input_tokens": 0, "output_tokens": 0, "calls": 0})
-        answer = None
-        try:
-            answer, u = ask(text)
-            _add(rec, run, u)
-            probs = check(answer, text)
-            rec.update(tries=1, first_problems=probs)
-            if probs:   # one retry, told what failed
-                answer, u = ask(text, {k: answer[k] for k in ("side", "what_happened", "crux", "quotes", "routine")}, probs)
-                _add(rec, run, u)
-                probs = check(answer, text)
-                rec["tries"] = 2
-            errors_in_a_row = 0
-        except Exception as exc:
-            errors_in_a_row += 1
-            rec.update(status="api_error", reason=f"{type(exc).__name__}: {str(exc)[:200]}")
-            msg = f"{it.board} {it.cite or it.url}: {type(exc).__name__}"
-            run["errors"].append(msg)
-            print(f"WARNING summaries: {msg}; shown as a plain line", file=sys.stderr)
+        errors_in_a_row = 0 if _one(it, rec, text, ask, run, shown) else errors_in_a_row + 1
+        if rec["status"] == "api_error":
+            retry.append((it, text))
             if errors_in_a_row == MAX_API_ERRORS:
-                run["errors"].append(f"stopped after {MAX_API_ERRORS} API errors in a row")
-            continue
-        rec.update(answer=answer, problems=probs)
-        if probs:
-            rec["status"] = "failed_checks"
-            print(f"summaries: {it.board} {it.cite or it.url} failed its checks twice; plain line", file=sys.stderr)
-        else:
-            rec["status"] = "shown"
-            shown[it.url] = answer
+                run["errors"].append(f"stopped after {MAX_API_ERRORS} API errors in a row; the rest get a second pass")
+    if retry:   # the second pass: errors from the first pass are kept in run["errors"]; the records show the outcome
+        print(f"summaries: second pass for {len(retry)} decisions after {RETRY_PAUSE}s", file=sys.stderr)
+        sleep(RETRY_PAUSE)
+        errors_in_a_row = 0
+        for it, text in retry:
+            rec = records[it.url]
+            if errors_in_a_row >= MAX_API_ERRORS:
+                rec.update(status="skipped_after_errors", reason=f"{MAX_API_ERRORS} API errors in a row, twice")
+                continue
+            rec["first_pass"] = rec.get("reason") or rec["status"]
+            errors_in_a_row = 0 if _one(it, rec, text, ask, run, shown) else errors_in_a_row + 1
+            if errors_in_a_row == MAX_API_ERRORS:
+                run["errors"].append(f"second pass stopped after {MAX_API_ERRORS} API errors in a row")
+        # an error the second pass made good is not a problem for the run: move it to run["recovered"]
+        ok = {f"{it.board} {it.cite or it.url}: " for it, _ in retry
+              if records[it.url]["status"] not in ("api_error", "skipped_after_errors")}
+        run["recovered"] = [e for e in run["errors"] if any(e.startswith(k) for k in ok)]
+        run["errors"] = [e for e in run["errors"] if e not in run["recovered"]]
+        if len(ok) == len(retry):
+            run["errors"] = [e for e in run["errors"] if not e.startswith("stopped after")]
     if not live and run["eligible"] and any(r.get("status") == "no_api_key" for r in records.values()):
         run["errors"].append(f"{API_KEY_ENV} is not set")
         print(f"WARNING summaries: {API_KEY_ENV} is not set; the email is built without summaries", file=sys.stderr)

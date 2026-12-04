@@ -142,14 +142,33 @@ def test_a_summary_failing_after_the_retry_is_a_plain_line_never_printed():
     assert "Claude" not in text   # nothing from Claude shown: the code-only footer
 
 
-def test_an_api_error_is_a_plain_line_and_is_recorded_and_stops_after_three_in_a_row():
+@pytest.fixture(autouse=True)
+def no_pause(monkeypatch):
+    monkeypatch.setattr(summaries, "sleep", lambda s: None)
+
+
+def test_an_api_error_is_a_plain_line_and_is_recorded_and_stops_after_three_in_a_row_twice():
     ws = [week("mspb", [item(n=i) for i in range(5)])]
     claude = FakeClaude(RuntimeError("boom"))
     r = summaries.summarize(ws, texts_for(ws), ask=claude, environ={})
     statuses = [r["records"][it.url]["status"] for it in sorted(ws[0].items, key=digest.sort_key)]
-    assert len(claude.calls) == summaries.MAX_API_ERRORS and r["shown"] == {}
+    assert len(claude.calls) == 2 * summaries.MAX_API_ERRORS and r["shown"] == {}   # each pass stops after three
     assert statuses.count("api_error") == 3 and statuses.count("skipped_after_errors") == 2
-    assert any("RuntimeError" in e for e in r["run"]["errors"])
+    assert any("RuntimeError" in e for e in r["run"]["errors"]) and r["run"]["recovered"] == []
+
+
+def test_a_timeout_streak_gets_a_second_pass_and_recovered_errors_are_not_problems():
+    ws = [week("mspb", [item(n=i) for i in range(5)])]
+    err = TimeoutError("slow")
+    claude = FakeClaude(GOOD, err, err, err, GOOD)   # the 4th and 5th are skipped, then all retried and answered
+    r = summaries.summarize(ws, texts_for(ws), ask=claude, environ={})
+    assert len(r["shown"]) == 5 and all(rec["status"] == "shown" for rec in r["records"].values())
+    assert r["run"]["errors"] == [] and len(r["run"]["recovered"]) == 3
+    assert sum(1 for rec in r["records"].values() if rec.get("first_pass")) == 4
+
+
+def test_ocr_text_counts_as_whole_text():
+    assert "ok_ocr" in summaries.OK_STATUSES
 
 
 # ---------- the cache, the cap, the key ----------
