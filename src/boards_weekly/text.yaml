@@ -9,6 +9,39 @@
 topic: Board decisions this week
 repo_url: https://github.com/abigailhaddad/boards-weekly
 
+# What Claude is asked to do for each decision (summaries.py). Not shown to readers; the sentences it writes are,
+# but only after the code's checks pass (summaries.check). Changing this changes `prompt_sha256` in the run's JSON,
+# so earlier cached summaries are not reused.
+summary_prompt: |
+  You read one decision from a federal board (MSPB, FLRA, HHS Departmental Appeals Board, Civilian Board of Contract
+  Appeals, Department of Labor Administrative Review Board) and tell a general reader, in plain words, what happened
+  and why. The reader is a federal employee, union member, lawyer or reporter skimming a weekly email.
+
+  Return:
+  - side: who came out ahead.
+  - what_happened: ONE sentence, at most 30 words, saying what the board did and what it means in practice
+    (e.g. "The Board upheld the Postal Service's removal of a mail carrier for being absent without leave.").
+    Name the agency or company. Do not use the case number.
+  - crux: ONE or TWO sentences, at most 50 words in all: the deciding reason, the thing the outcome turned on.
+    Be concrete: say what the evidence or the law was, not just "the judge's findings were supported".
+    If the board decided nothing on the merits (late filing, withdrawn, settled), say exactly why.
+  - quotes: 1 to 3 passages copied EXACTLY, character for character, from the decision (each 10 to 50 words) that
+    show the outcome and the crux. Copy; do not fix typos, do not join passages, do not use ellipses.
+  - routine: true when the decision only applies settled rules to ordinary facts (most nonprecedential affirmances,
+    dismissals, default judgments); false when a reader following this area would want to know about it (a new or
+    clarified rule, an employee or union winning, a reversal, a remand with instructions, an unusual fact pattern).
+
+  Rules: state only what the decision says. Never use he, she, him, her, his or hers: use the person's role
+  ("the employee", "the appellant") or surname. Explain any legal term in plain words or leave it out. No adjectives
+  of your own judgment (important, significant, notable).
+# Words a summary may capitalize that the decision itself needn't contain (sentence starts, the board's own name).
+summary_stop_words: [the, a, an, board, board's, mspb, flra, nlrb, authority, panel, judge, judge's, in, on, because,
+                     after, although, since, it, its, this, that, while, under, as, administrative, law, federal,
+                     department, if, when, however, both, "no"]
+summary_decision_intro: "The decision:\n\n"
+# sent after a first answer that failed the checks; {problems} lists what failed
+summary_retry: "That answer failed these checks: {problems}. Fix them and answer again. Quotes must be copied exactly from the decision."
+
 text:
   # The subject (2026-11-30: no date, since the email's own date shows it): the topic's readable name, then a short
   # line from the lead, from words the lead already shows (digest.subject). The first of the lead's options that fits
@@ -195,3 +228,17 @@ text:
     DBA: Davis-Bacon Act
     SCA: Service Contract Act
     LCA: H-1B (labor condition application)
+
+  # The decisions with a summary (digest.py). A summary is shown only when every check passed (summaries.check): each
+  # quote it rests on is word for word in the decision, every number and name in it is in the decision. The lead's
+  # sentence follows lead_one/lead_several, ending in the summary instead of the "about" words.
+  lead_one_summary: "New this week: {phrase}, {decision}: {what} *Why:* {crux}"
+  lead_several_summary: "New this week: {n} {phrase} {decision}: {what} *Why:* {crux}"
+  worth_knowing: "## Worth knowing"
+  also_decided: "## Also decided"
+  plain_heading: "## Listed without a summary"
+  plain_intro: "These have no summary: the decision's text wasn't available yet, a summary didn't pass the checks, or the board's site asks automated tools not to read its decisions."
+  worth_line: "- {decision} ({board}): {what} *Why:* {crux}"
+  also_line: "- {decision}: {what}"
+  decision_bold: "**{title}**, [{cite}]({url})"
+  decision_link: "[{cite}]({url})"

@@ -11,6 +11,10 @@ For each board, reads the mirror at the exact commit the digest used and, for th
   and every decision link answers (HTTP status below 400), except on sites that refuse all scripts (NO_SCRIPTS),
   whose links are listed as not checked.
 
+- summaries: the run's JSON says whether the summaries (Claude) were made: a missing ANTHROPIC_API_KEY or API errors
+  are problems (the email went out without summaries, or with fewer); a summary that failed its checks twice is not
+  (its decision was shown as a plain line; the check did its job) and is only counted;
+
 Exit status 1 on any problem not in KNOWN_GAPS. A known gap is still printed every week, so it isn't forgotten;
 remove its entry when the mirror is fixed. The weekly workflow runs this after the send, so a failure never holds
 up the email but does turn the run red and open an issue.
@@ -113,6 +117,20 @@ def board_problems(board, m):
     return out, known
 
 
+def summary_problems(meta):
+    """(problems, notes) about the summaries in the run's JSON. Errors (no key, API errors) are problems; a
+    decision whose summary failed its checks, had no text or was over the cap is a note."""
+    run = meta.get("summary_run")
+    if run is None:
+        return [], ["no summary_run in the run's JSON (an earlier format?)"]
+    problems = [f"summaries: {e}" for e in run.get("errors", [])]
+    counts = run.get("counts", {})
+    notes = [f"summaries: {run.get('shown', 0)} shown of {run.get('decisions', 0)} decisions; "
+             + ", ".join(f"{n} {k}" for k, n in counts.items())
+             + f"; {run.get('input_tokens', 0)} input and {run.get('output_tokens', 0)} output tokens in {run.get('calls', 0)} calls"]
+    return problems, notes
+
+
 def email_problems(md):
     """(problems, unchecked links)."""
     out, unchecked = [], []
@@ -148,6 +166,9 @@ def main(meta_path, md_path=None):
         problems += p
         known += k
         print(f"{'ok ' if not p else 'GAP'} {board}: {m['listed']} new" + "".join(f"\n    {x}" for x in p + k))
+    sp, notes = summary_problems(meta)
+    problems += sp
+    print(("ok  " if not sp else "GAP ") + "summaries" + "".join(f"\n    {x}" for x in sp + notes))
     if md_path:
         e, unchecked = email_problems(open(md_path).read())
         problems += e

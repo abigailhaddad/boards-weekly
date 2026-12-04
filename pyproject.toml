@@ -1,9 +1,10 @@
 [project]
 name = "boards-weekly"
 version = "0.1.0"
-description = "Weekly email of new decisions from federal boards (MSPB, FLRA, NLRB, CBCA, DOL ARB, HHS DAB), for the Federal Data Stories newsletter"
+description = "Weekly email of new decisions from federal boards (MSPB, FLRA, NLRB, CBCA, DOL ARB, HHS DAB), for the Federal Data Stories newsletter, with Claude-written summaries checked against each decision"
 requires-python = ">=3.11"
 dependencies = [
+    "anthropic>=0.50",
     "huggingface_hub>=0.26",
     "pandas>=2.2",
     "pyarrow>=16",

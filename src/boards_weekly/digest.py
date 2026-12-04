@@ -1,4 +1,5 @@
-"""Turn the week's new decisions into the email. Plain code, no model.
+"""Turn the week's new decisions into the email. Plain code, and the summaries Claude wrote (summaries.py), each
+shown only if its checks passed; without any, the email is code only.
 
 The lead is picked by a fixed rule, in this order:
 
@@ -24,6 +25,11 @@ order (the lead's board first) and each board's section has an italic line. In a
 decisions sharing every detail but their number are one line (section_lines), after the decisions that differ.
 
 Each decision's link text is its short identifier (citation, docket or case number), never its case name.
+With summaries (body(..., summaries)), the body is: the lead (its summary when it has one), "Worth knowing"
+(decisions that aren't routine, what and why; employee and union wins and remands first), "Also decided" (routine
+ones, one sentence each, by board), then every decision without a summary as the plain lines above, under one
+heading. The footer says Claude wrote part of the email only when a summary is shown.
+
 The notes at the end name, in one place, the boards with no new decisions and the boards that weren't checked
 (their mirror didn't refresh this week, or couldn't be read), so no board is left out without a word.
 """
@@ -43,7 +49,10 @@ LATE_DAYS = 7     # a decision dated this many days or more before the window sa
 BATCH_MIN = 10
 BATCH_RATIO = 3.0
 SLUG = "boards"   # this topic on the hub: data-stories.abigailhaddad.com/boards/
-FOOTER = footer(how_url(SLUG), YAML["repo_url"], claude=False)   # code only: no Claude text
+def footer_line(claude: bool) -> str:
+    return footer(how_url(SLUG), YAML["repo_url"], claude=claude)
+
+
 NUMBER_WORDS = TEXT["number_words"]
 TIER_PHRASE = {tier: tuple(p) for tier, p in TEXT["tier_phrase"].items()}  # tier: (one, several)
 # Most inboxes show 60-70 characters of a subject on a phone (the same limit as the J&A digest, 2026-11-29).
@@ -114,10 +123,24 @@ def named(it: Item) -> str:
     return link if not it.title or it.title == cite_of(it) else f"{it.title}, {link}"
 
 
-def lead_text(lead: dict, ref: dt.date) -> str:
+def decision_ref(it: Item) -> str:
+    """'**Case name**, [identifier](url)'; just the link when the name is the identifier."""
+    if not it.title or it.title == cite_of(it):
+        return t("decision_link", cite=cite_of(it), url=it.url)
+    return t("decision_bold", title=it.title, cite=cite_of(it), url=it.url)
+
+
+def lead_text(lead: dict, ref: dt.date, summaries: dict | None = None) -> str:
     if lead["kind"] == "tier":
         top = lead_top(lead)
         one, several = TIER_PHRASE[lead["tier"]]
+        s = (summaries or {}).get(top.url)
+        if s:
+            what = dict(what=s["what_happened"], crux=s["crux"], decision=decision_ref(top))
+            if len(lead["items"]) == 1:
+                return t("lead_one_summary", phrase=one, **what)
+            n = NUMBER_WORDS.get(len(lead["items"]), str(len(lead["items"])))
+            return t("lead_several_summary", n=n, phrase=several, **what)
         about = t("lead_about", about=", ".join(top.about)) if top.about else ""
         if len(lead["items"]) == 1:
             return t("lead_one", phrase=one, decision=named(top), about=about)
@@ -148,6 +171,7 @@ def line(it: Item, ref: dt.date, start: dt.date | None = None) -> str:
 
 
 GROUPS = ("board", "other", "alj")
+WIN_SIDES = {"employee or union", "sent back for more proceedings"}   # listed first under "Worth knowing"
 ALJ_SECTIONS = {TEXT["nlrb_sections"]["alj"], TEXT["dab_sections"]["alj"]}
 
 
@@ -191,7 +215,10 @@ def section_lines(group: list[Item], b, ref: dt.date, start: dt.date | None) -> 
     return out
 
 
-def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str, dict]:
+def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime, summaries: dict | None = None) -> tuple[str, dict]:
+    """The email's body and the lead. `summaries` is {decision url: answer} for the decisions whose summary passed
+    its checks (summaries.summarize)."""
+    summaries = summaries or {}
     ref = end.date()
     start = (end - dt.timedelta(days=7)).date()
     for w in weeks:
@@ -200,21 +227,28 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
     lead = pick_lead(shown)
     # "Top item" heads a lead that is one decision or one board's batch; a lead that only names the boards with
     # new decisions is an opening line, not an item, so it gets no heading.
-    parts = ([t("top_item")] if lead["kind"] in ("tier", "batch") else []) + [lead_text(lead, ref)]
+    parts = ([t("top_item")] if lead["kind"] in ("tier", "batch") else []) + [lead_text(lead, ref, summaries)]
     top = lead_top(lead)
     first = lead.get("board") or (top.board if top else None)
     order = sorted(shown, key=lambda w: (w.board.key != first, [b.key for b in BOARDS].index(w.board.key)))
+    summarized = [it for w in order for it in w.items if it.url in summaries]   # includes the lead when it has one
+    parts += summary_parts(order, summaries, top)
+    plain_part = []   # with summaries, every decision without one goes under one heading
     for g in GROUPS:
         part = []
         for w in order:
-            mine = [it for it in w.items if it is not top and group_of(it) == g]   # the lead isn't listed again
+            mine = [it for it in w.items if it is not top and group_of(it) == g and it.url not in summaries]
             for section in section_order(mine):
                 label = w.board.name if section == TEXT["groups"][g] else \
                     t("board_section", board=w.board.name, section=section)
                 lines = section_lines([it for it in mine if it.section == section], w.board, ref, start)
                 part.append("\n".join([f"*{label}*", ""] + lines))   # the blank line: Buttondown needs it before a list
-        if part:
+        if part and summarized:
+            plain_part += part
+        elif part:
             parts += [f"## {TEXT['groups'][g]}"] + part
+    if plain_part:
+        parts += [t("plain_heading"), t("plain_intro")] + plain_part
     notes = []
     back = [(w.board.short, len(w.backfill)) for w in weeks if w.backfill]
     if back:
@@ -233,8 +267,32 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime) -> tuple[str,
         notes.append(t("note_not_covered", gaps="; ".join(gaps)))
     if notes:
         parts.append("\n\n".join(notes))
-    parts.append(FOOTER)
+    parts.append(footer_line(claude=bool(summarized)))
     return "\n\n".join(p for p in parts if p), lead
+
+
+def summary_parts(order: list[BoardWeek], summaries: dict, top: Item | None) -> list[str]:
+    """"Worth knowing" (not routine; employee and union wins and remands first) and "Also decided" (routine, by
+    board), from the decisions with a summary; the lead is shown above, not again here."""
+    boards = {w.board.key: i for i, w in enumerate(order)}
+    mine = [it for w in order for it in w.items if it.url in summaries and it is not top]
+    worth = sorted((it for it in mine if not summaries[it.url]["routine"]),
+                   key=lambda it: (summaries[it.url]["side"] not in WIN_SIDES, GROUPS.index(group_of(it)),
+                                   boards[it.board], sort_key(it)))
+    parts = []
+    if worth:
+        parts += [t("worth_knowing"), "\n".join(
+            t("worth_line", decision=decision_ref(it), board=BY_KEY[it.board].short,
+              what=summaries[it.url]["what_happened"], crux=summaries[it.url]["crux"]) for it in worth)]
+    also = [it for it in mine if summaries[it.url]["routine"]]
+    if also:
+        parts.append(t("also_decided"))
+        for w in order:
+            rows = sorted((it for it in also if it.board == w.board.key), key=lambda it: (GROUPS.index(group_of(it)), sort_key(it)))
+            if rows:
+                lines = [t("also_line", decision=decision_ref(it), what=summaries[it.url]["what_happened"]) for it in rows]
+                parts.append("\n".join([f"*{w.board.name}*", ""] + lines))   # the blank line before a list
+    return parts
 
 
 def section_order(items: list[Item]) -> list[str]:

@@ -20,7 +20,7 @@ def test_send_step_uses_send_mode():
     assert w["example"] == "${{ inputs.example }}" and w["mode"] == "${{ inputs.mode }}"
     assert w["send-enabled"] == "${{ vars.SEND_ENABLED }}" and w["preview-to"] == "${{ secrets.PREVIEW_TO }}"
     assert "${{" not in w["run"]   # inputs reach the command through env
-    assert step["env"] == {"END": "${{ inputs.end }}"}
+    assert step["env"] == {"END": "${{ inputs.end }}", "ANTHROPIC_API_KEY": "${{ secrets.ANTHROPIC_API_KEY }}"}
 
 
 def test_notify_job_on_failure():

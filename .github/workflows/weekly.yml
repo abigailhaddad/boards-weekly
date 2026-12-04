@@ -1,7 +1,9 @@
 # Builds the weekly "Board decisions this week" email for the Federal Data Stories newsletter: decisions that the
-# six board mirrors on Hugging Face first recorded in the seven days before Friday 14:00 UTC. Code only, no model.
+# six board mirrors on Hugging Face first recorded in the seven days before Friday 14:00 UTC. Code, plus a Claude
+# summary of each decision that passes the code's checks (without the key the email is built without summaries and
+# the mirror-health step fails the run afterwards).
 #
-# Secrets: BUTTONDOWN_API_KEY (draft/send), PREVIEW_TO (example runs: the only address a test copy goes to).
+# Secrets: ANTHROPIC_API_KEY (the summaries), BUTTONDOWN_API_KEY (draft/send), PREVIEW_TO (example runs: the only address a test copy goes to).
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
 # A week with nothing new sends nothing. Mode dry-run (default for manual runs) writes out/ only.
 # The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the run Fridays 9:00 am Eastern with a
@@ -53,6 +55,8 @@ jobs:
       - run: pip install -e ".[test,check]"
       - run: pytest -q
       - name: Build the week (files only)
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: boards-weekly --out out ${{ inputs.end && format('--end {0}', inputs.end) || '' }}
       - name: Independent recount before anything is sent (separate code, DuckDB over the same commits)
         run: |
@@ -64,6 +68,7 @@ jobs:
         uses: abigailhaddad/topic-mail/.github/actions/send-mode@403906cd2f21644cdf8ec2ed8371ce395027fd9c
         env:
           END: ${{ inputs.end }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # the rerun reuses the build step's summaries from out/
         with:
           run: boards-weekly --out out ${END:+--end "$END"} "$@" 2> >(tee -a out-stderr.log >&2)
           example: ${{ inputs.example }}

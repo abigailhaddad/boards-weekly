@@ -19,7 +19,7 @@ import datetime as dt
 from dataclasses import dataclass, field
 
 import pandas as pd
-from huggingface_hub import HfApi, HfFileSystem
+from huggingface_hub import HfApi, hf_hub_download
 
 from .boards import Board, Item
 
@@ -55,6 +55,7 @@ class BoardWeek:
 
 def commits(repo: str) -> list[tuple[str, dt.datetime]]:
     """(commit id, time) newest first."""
+    CALLS["commits"] += 1
     return [(c.commit_id, c.created_at) for c in HfApi(token=False).list_repo_commits(repo, repo_type="dataset")]
 
 
@@ -65,14 +66,27 @@ def at_or_before(cs: list[tuple[str, dt.datetime]], t: dt.datetime) -> tuple[str
     return None
 
 
+CALLS = {"commits": 0, "file_lists": 0, "downloads": 0}   # Hugging Face requests this run made, for the run's log
+_FILES: dict[tuple[str, str], frozenset[str]] = {}
+
+
+def local_file(repo: str, rev: str, path: str) -> str:
+    """The whole file, downloaded once (hf_hub_download caches it on disk by revision): never range requests, which
+    Hugging Face counts one by one against the account's rate limit."""
+    CALLS["downloads"] += 1
+    return hf_hub_download(repo, path, repo_type="dataset", revision=rev)
+
+
 def read(repo: str, rev: str, path: str, columns: list[str]) -> pd.DataFrame:
-    fs = HfFileSystem(token=False)
-    with fs.open(f"datasets/{repo}@{rev}/{path}", "rb") as fh:
-        return pd.read_parquet(fh, columns=columns)
+    return pd.read_parquet(local_file(repo, rev, path), columns=columns)
 
 
 def file_exists(repo: str, rev: str, path: str) -> bool:
-    return HfFileSystem(token=False).exists(f"datasets/{repo}@{rev}/{path}")
+    """One listing of the repo's files per (repo, revision), kept for the run."""
+    if (repo, rev) not in _FILES:
+        CALLS["file_lists"] += 1
+        _FILES[(repo, rev)] = frozenset(HfApi(token=False).list_repo_files(repo, repo_type="dataset", revision=rev))
+    return path in _FILES[(repo, rev)]
 
 
 def board_week(board: Board, start: dt.datetime, end: dt.datetime) -> BoardWeek:
