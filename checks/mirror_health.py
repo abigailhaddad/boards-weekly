@@ -62,12 +62,13 @@ MIN_TEXT_SHARE = 0.9   # a board's new decisions with text, at least this share
 KNOWN_GAPS = {
     ("mspb", "text"): "2026-12-04: the MSPB mirror has no text yet (being added)",
     ("nlrb", "text"): "2026-12-04: the NLRB mirror has no text yet (being added)",
-    ("flra", "fsip_decisions.parquet", "parties"): "2026-12-04: FSIP parties empty for 1,058 of 1,072 rows (being fixed)",
 }
 
 
 # Sites that refuse every script, so their links can't be checked from here; listed as unchecked each week.
-NO_SCRIPTS = {"www.hhs.gov": "2026-12-04: answers 403 Access Denied to any script (Akamai), whatever the client"}
+NO_SCRIPTS = {"www.hhs.gov": "2026-12-04: answers 403 Access Denied to any script (Akamai), whatever the client",
+              "www.flra.gov": "2026-12-04: answers 403 to GitHub's runners (the same block that stops the FLRA mirror's "
+                              "refresh there); the links answer 200 from elsewhere"}
 
 
 def filled(v) -> bool:
