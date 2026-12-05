@@ -60,7 +60,6 @@ MIN_TEXT_SHARE = 0.9   # a board's new decisions with text, at least this share
 
 # Known gaps, printed every week but not failing the run. Each says when it was found; delete it once fixed.
 KNOWN_GAPS = {
-    ("mspb", "text"): "2026-12-04: the MSPB mirror has no text yet (being added)",
     ("nlrb", "text"): "2026-12-04: the NLRB mirror has no text yet (being added)",
 }
 
