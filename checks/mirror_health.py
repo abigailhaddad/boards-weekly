@@ -18,8 +18,8 @@ newest commit when the run read it, `text_commit`) and, for the decisions new th
   counted;
 
 Exit status 1 on any problem not in KNOWN_GAPS. A known gap is still printed every week, so it isn't forgotten;
-remove its entry when the mirror is fixed. The weekly workflow runs this after the send, so the checks here don't
-hold up the email but do turn the run red and open an issue.
+remove its entry when the mirror is fixed. The weekly workflow runs this before the send: a problem here blocks the
+email, turns the run red and opens an issue.
 """
 import json
 import re

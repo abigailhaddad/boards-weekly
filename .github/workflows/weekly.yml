@@ -67,11 +67,21 @@ jobs:
         run: |
           f=$(ls out/*.json | head -1)
           python checks/independent.py "$f" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Mirror health (fields, decision text, the email's lists and links)
+        # Before the send, so a problem blocks it (the Dec 4 edition shipped an FSIP item with no parties and only
+        # went red afterwards). A failure here skips the send step and fails the run, which opens an issue. It records
+        # nothing. Failed summary calls, a missing key and unreadable mirrors or text hold the send in the step below.
+        run: |
+          f=$(ls out/*.json 2>/dev/null | head -1)
+          [ -n "$f" ] || { echo "no run JSON, nothing to check"; exit 0; }
+          md="${f%.json}.md"; [ -f "$md" ] || md=""
+          python checks/mirror_health.py "$f" $md | tee -a "$GITHUB_STEP_SUMMARY"
+          exit ${PIPESTATUS[0]}
       - name: Draft or send
         # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to; a dry-run
         # dispatch skips this step. A held send exits 3 and fails the step, so the posts step below (if: success())
         # doesn't run and a held week is never saved as sent.
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@15335284bae4b61bf3212f8d4fb349de39259eed
         env:
           END: ${{ inputs.end }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # the rerun reuses the build step's summaries from out/
@@ -107,24 +117,12 @@ jobs:
           done
           exit 1
 
-      - name: Mirror health (fields, decision text, the email's lists and links)
-        # After the send; a problem fails the run, which opens an issue. It records nothing. Failed summary calls, a
-        # missing key and unreadable mirrors or text already held the send in the step above; the field, text-share
-        # and link checks here still don't hold it.
-        if: always()
-        run: |
-          f=$(ls out/*.json 2>/dev/null | head -1)
-          [ -n "$f" ] || { echo "no run JSON, nothing to check"; exit 0; }
-          md="${f%.json}.md"; [ -f "$md" ] || md=""
-          python checks/mirror_health.py "$f" $md | tee -a "$GITHUB_STEP_SUMMARY"
-          exit ${PIPESTATUS[0]}
-
   # A failed or cancelled run (including a held send, which exits 3) opens an issue, or comments on the open one.
   # Only scheduled runs and real dispatches (not example, not dry-run) notify, so test dispatches don't open issues.
   notify:
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@15335284bae4b61bf3212f8d4fb349de39259eed
     permissions:
       issues: write
     with:

@@ -22,6 +22,7 @@ import pandas as pd
 from huggingface_hub import HfApi, hf_hub_download
 
 from .boards import Board, Item
+from .text import t as text
 
 REBUILD_SHARE = 0.02
 REBUILD_MAX = 500
@@ -102,6 +103,8 @@ def board_week(board: Board, start: dt.datetime, end: dt.datetime) -> BoardWeek:
     bw.text_commit, bw.text_commit_date = cs[0][0], cs[0][1].isoformat()
     if base is not None:
         bw.base_commit, bw.base_commit_date = base[0], base[1].isoformat()
+    if base is None:
+        bw.problem = text("problem_new_mirror")   # "not checked", not "no new decisions": nothing to compare with
     if base is None or base[0] == cur[0]:
         bw.typical = None  # not computed (nothing to compare it with)
         return bw  # nothing committed during the window (or the mirror began during it: see run.py)
