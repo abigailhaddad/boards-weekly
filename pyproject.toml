@@ -10,7 +10,7 @@ dependencies = [
     "pyarrow>=16",
     "pyyaml>=6",
     "requests>=2.31",
-    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@2ad6892",
+    "topic-mail @ git+https://github.com/abigailhaddad/topic-mail@afb6690",
 ]
 
 [project.optional-dependencies]

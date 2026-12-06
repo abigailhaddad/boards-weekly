@@ -51,7 +51,7 @@ def test_the_cap_leaving_decisions_out_is_recorded():
     ws = [week("mspb", [item(n=i) for i in range(5)])]
     sm = summaries.summarize(ws, texts_for(ws), ask=FakeClaude(GOOD), cap=3, environ={})
     llm = recorded(sm)
-    assert llm.failures == ["capped summaries: spend cap: 2 decisions with text past the cap of 3"]
+    assert llm.failures == [] and llm.capped_items == ["summaries: 2 decisions with text past the cap of 3"]
 
 
 @pytest.mark.parametrize("why, holds", [

@@ -380,7 +380,7 @@ def record(llm, sm: dict) -> None:
         elif status in SHOWN or status == "failed_checks":
             llm.ok()
     if over:   # the cap is there for cost: a week it cuts short is held, not sent with plain lines
-        llm.failed("capped summaries", f"spend cap: {over} decisions with text past the cap of {sm['run']['cap']}")
+        llm.capped("summaries", f"{over} decisions with text past the cap of {sm['run']['cap']}")
 
 
 def _add(rec: dict, run: dict, u: dict) -> None:
