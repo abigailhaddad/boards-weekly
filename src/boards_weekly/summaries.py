@@ -1,6 +1,7 @@
 """What each decision decided and why, written by Claude and accepted only if code can check it against the decision.
 
-For each new decision whose text is in its board's mirror (TEXT_SOURCES, read at the same commit the digest used),
+For each new decision whose text is in its board's mirror (TEXT_SOURCES, read at the mirror's newest commit when the
+run read it, BoardWeek.text_commit: text often lands an hour to days after the decision's row),
 Claude returns a structured answer: who came out ahead (`side`), one sentence on what the board did, one or two
 on the crux (why), the passages it rests on (`quotes`), and whether the decision is routine. The code then checks
 the answer against the decision's own text (check()):
@@ -24,7 +25,8 @@ JSON (`summary_run.errors`).
 Held sends (owner's rule, 2026-12-06; record() and topic_mail.LLMCheck): the email is not sent, only saved as a
 draft, when any summary call still failed after both passes, when ANTHROPIC_API_KEY is missing, when more decisions
 had text than MAX_SUMMARIES (the cap left some unsummarized), or when a decision's text couldn't be read: its text
-file failed to load, or the mirror records a failed fetch or extraction for it (FAILED_TEXT). A summary that failed
+file failed to load, the mirror records a failed fetch or extraction for it (FAILED_TEXT), or it has no text row
+at all at the newest commit (not_in_text_file; owner's call 2026-12-05). A summary that failed
 its checks twice does not hold the send (the checks did their job), and neither does text the mirror says isn't
 there by nature or policy (a scan with no text layer, a document robots.txt keeps it from fetching, no link).
 
@@ -104,7 +106,9 @@ def read_text_rows(repo: str, rev: str, src: TextSource, keys: list[str]) -> pd.
 
 def load_texts(weeks, reader: Callable = read_text_rows) -> dict[str, dict]:
     """{decision url: {"text": str | None, "why": reason there is none}} for every listed decision, read at the
-    commit the digest used."""
+    mirror's newest commit when the run read it (text_commit; the decisions themselves are picked at the
+    window-end commit). Owner's call 2026-12-05: text that landed after the window still counts, and text still
+    missing at that commit holds the send (text_failed)."""
     out: dict[str, dict] = {}
     for w in weeks:
         if not w.items:
@@ -119,9 +123,10 @@ def load_texts(weeks, reader: Callable = read_text_rows) -> dict[str, dict]:
         keys = sorted({it.key for it in w.items})
         for src in sources:
             try:
-                if not file_exists(w.board.hf_repo, w.commit, src.path):
+                rev = w.text_commit or w.commit
+                if not file_exists(w.board.hf_repo, rev, src.path):
                     continue
-                df = reader(w.board.hf_repo, w.commit, src, keys)
+                df = reader(w.board.hf_repo, rev, src, keys)
             except Exception as exc:   # an unreadable text file costs this board's summaries, nothing else
                 error = f"{type(exc).__name__}"
                 print(f"WARNING summaries: {w.board.key} {src.path}: {exc!r}", file=sys.stderr)
@@ -356,9 +361,11 @@ def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Cal
 
 def text_failed(why: str | None) -> bool:
     """Whether a decision's missing text is a failed read, fetch or extraction (holds the send) rather than text
-    that isn't there (load_texts' reasons)."""
+    that isn't there (load_texts' reasons). A decision the board lists whose text hasn't reached the mirror yet
+    (not_in_text_file) holds too: owner's rule 2026-12-05, a decision in the window without its text is an upstream
+    gap, not a decision with no text."""
     why = why or ""
-    if why.startswith("text_unreadable"):
+    if why.startswith("text_unreadable") or why == "not_in_text_file":
         return True
     return why.startswith("text_status: ") and why[len("text_status: "):].startswith(FAILED_TEXT)
 

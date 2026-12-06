@@ -63,7 +63,7 @@ def test_the_cap_leaving_decisions_out_is_recorded():
     ("text_status: not fetched: robots.txt disallows", False),
     ("text_status: no document link", False),
     ("text_too_short: 120 characters", False),
-    ("not_in_text_file", False),
+    ("not_in_text_file", True),   # mirror lag holds (owner, 2026-12-05)
 ])
 def test_only_a_failed_read_fetch_or_extraction_of_the_text_holds(why, holds):
     ws = [week("mspb", [item(n=1)])]

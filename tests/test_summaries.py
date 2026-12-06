@@ -254,10 +254,28 @@ def test_load_texts_reads_each_board_and_flags_stubs_and_partial_text(monkeypatc
     seen = []
     out = summaries.load_texts([w, week("nlrb", [item("nlrb", n=9)])],
                                reader=lambda repo, rev, src, keys: seen.append((repo, rev, src.path)) or rows)
-    assert seen == [("abigailhaddad/mspb-decisions", "abc", "text.parquet")]   # the commit the digest used
+    assert seen == [("abigailhaddad/mspb-decisions", "abc", "text.parquet")]   # no text_commit (an older run): the window-end commit
     assert out[a.url]["text"] == TEXT
     assert out[b.url]["why"].startswith("text_too_short") and out[c.url]["why"] == "text_status: partial"
     assert out["https://example.gov/nlrb/9-A v. B"] == {"text": None, "why": "no_text_source"}
+
+
+def test_load_texts_reads_text_at_the_newest_commit_not_the_window_end(monkeypatch):
+    """Text lands after the decision's row (Dec 4 2026: MSPB's text file wasn't at the window-end commit at all,
+    FLRA's came 1.5 hours after the window): it's read at text_commit, and a file absent there holds."""
+    files = {"new": {"text.parquet"}, "old": set()}
+    monkeypatch.setattr(summaries, "file_exists", lambda repo, rev, path: path in files[rev])
+    a, b = item(n=1), item(n=2)
+    rows = pd.DataFrame([{"id": a.key, "text": TEXT, "text_status": "ok"}])
+    w = week("mspb", [a, b])
+    w.commit, w.text_commit = "old", "new"
+    seen = []
+    out = summaries.load_texts([w], reader=lambda repo, rev, src, keys: seen.append(rev) or rows)
+    assert seen == ["new"] and out[a.url]["text"] == TEXT
+    assert out[b.url]["why"] == "not_in_text_file" and summaries.text_failed(out[b.url]["why"])
+    w.text_commit = "old"   # still no text file at the commit read: every decision holds
+    out = summaries.load_texts([w], reader=lambda *a: rows)
+    assert {v["why"] for v in out.values()} == {"not_in_text_file"}
 
 
 def test_every_board_has_a_text_source_and_dab_reads_its_three_files():
