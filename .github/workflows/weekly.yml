@@ -9,8 +9,10 @@
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
 # A week with nothing new sends nothing (unless it only looks quiet: see above). Mode dry-run (default for manual
 # runs) writes out/ only.
-# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the run Fridays 9:00 am Eastern with a
-# dispatch, scheduled: true, which is the scheduled run.
+# The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the run Fridays 10:30 am Eastern with a
+# dispatch, scheduled: true, which is the scheduled run, and retries once at 1:00 pm. 10:30 am Eastern is 15:30 UTC
+# in winter and 14:30 UTC in summer, both after the week's end (Friday 14:00 UTC). At 9:00 am, the old time, a summer
+# run started at 13:00 UTC and picked the week before (2026-12-06).
 name: Weekly board decisions
 
 on:
@@ -44,7 +46,7 @@ concurrency:
 jobs:
   week:
     runs-on: ubuntu-latest
-    timeout-minutes: 35   # a normal run takes 1-2 min; model-call retries may wait up to 600 s in each of the two steps that call the API
+    timeout-minutes: 40   # a normal run takes 1-2 min; model-call retries may wait up to 600 s in each of the two steps that call the API (worst case ~22 min)
     env:
       BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
       PREVIEW_TO: ${{ secrets.PREVIEW_TO }}   # a secret so the address stays out of this public repo's logs
