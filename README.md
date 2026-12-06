@@ -17,6 +17,7 @@ The weekly "Board decisions this week" topic of the Federal Data Stories newslet
 - The email: [src/boards_weekly/digest.py](src/boards_weekly/digest.py), [src/boards_weekly/run.py](src/boards_weekly/run.py), sent through [topic-mail](https://github.com/abigailhaddad/topic-mail)
 - Email wording (topic name, subject, board names, headings, labels, every sentence): [src/boards_weekly/text.yaml](src/boards_weekly/text.yaml)
 - Summaries (the prompt is in text.yaml; the model, the checks, the cap and the cache are in the code): [src/boards_weekly/summaries.py](src/boards_weekly/summaries.py)
+- Held sends: if a summary call fails after its retries, the API key is missing, the cap leaves decisions out, or a mirror or a decision's text can't be read, the email is saved as a draft instead of sent and the run fails ([src/boards_weekly/run.py](src/boards_weekly/run.py)). A summary that fails the code's checks doesn't hold it.
 - Independent recount: [checks/independent.py](checks/independent.py)
 - Schedule and send rules: [.github/workflows/weekly.yml](.github/workflows/weekly.yml)
 
@@ -24,7 +25,7 @@ The weekly "Board decisions this week" topic of the Federal Data Stories newslet
 
 ```bash
 pip install -e ".[test,check]"
-export ANTHROPIC_API_KEY=...                  # without it the email is built without summaries
+export ANTHROPIC_API_KEY=...                  # without it the email has no summaries and a send is held
 boards-weekly --out out                       # dry run for the latest week, sends nothing
 python checks/independent.py out/<week>.json  # recount with separate code
 python checks/mirror_health.py out/<week>.json out/<week>.md   # mirror text, summaries made, the email's lists and links

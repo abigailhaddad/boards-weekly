@@ -12,9 +12,10 @@ def fake(monkeypatch, covered):
     monkeypatch.setattr(run, "build", lambda end, **kw: {"meta": meta, "subject": "S", "body": "B"})
     modes = []
     tm = types.ModuleType("topic_mail")
-    tm.send = lambda topic, subject, body, edition, mode, preview_to: modes.append(mode) or {"action": "draft"}
+    tm.send = lambda topic, subject, body, edition, mode, preview_to, llm=None: modes.append(mode) or {"action": "draft"}
     monkeypatch.setitem(sys.modules, "topic_mail", tm)
     monkeypatch.setattr(run.posts, "was_sent", lambda r: False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")   # without it the run's LLMCheck holds (tests/test_llm_hold.py)
     return modes
 
 

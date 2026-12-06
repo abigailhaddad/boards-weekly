@@ -12,12 +12,13 @@ For each board, reads the mirror at the exact commit the digest used and, for th
   whose links are listed as not checked.
 
 - summaries: the run's JSON says whether the summaries (Claude) were made: a missing ANTHROPIC_API_KEY or API errors
-  are problems (the email went out without summaries, or with fewer); a summary that failed its checks twice is not
-  (its decision was shown as a plain line; the check did its job) and is only counted;
+  are problems (since 2026-12-06 they also hold the send before it happens: run.py, topic_mail.LLMCheck); a summary
+  that failed its checks twice is not (its decision was shown as a plain line; the check did its job) and is only
+  counted;
 
 Exit status 1 on any problem not in KNOWN_GAPS. A known gap is still printed every week, so it isn't forgotten;
-remove its entry when the mirror is fixed. The weekly workflow runs this after the send, so a failure never holds
-up the email but does turn the run red and open an issue.
+remove its entry when the mirror is fixed. The weekly workflow runs this after the send, so the checks here don't
+hold up the email but do turn the run red and open an issue.
 """
 import json
 import re

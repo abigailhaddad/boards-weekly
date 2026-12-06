@@ -19,7 +19,14 @@ Money and reliability: summaries are reused from an earlier run of the same week
 when the decision's text, the prompt and the model are unchanged; at most MAX_SUMMARIES decisions are summarized
 per week, most important first (the rest are plain lines, logged); with no ANTHROPIC_API_KEY, or after
 MAX_API_ERRORS API errors in a row, the email is built without summaries, the problem is logged and recorded in the
-JSON (`summary_run.errors`), and checks/mirror_health.py fails the run afterwards.
+JSON (`summary_run.errors`).
+
+Held sends (owner's rule, 2026-12-06; record() and topic_mail.LLMCheck): the email is not sent, only saved as a
+draft, when any summary call still failed after both passes, when ANTHROPIC_API_KEY is missing, when more decisions
+had text than MAX_SUMMARIES (the cap left some unsummarized), or when a decision's text couldn't be read: its text
+file failed to load, or the mirror records a failed fetch or extraction for it (FAILED_TEXT). A summary that failed
+its checks twice does not hold the send (the checks did their job), and neither does text the mirror says isn't
+there by nature or policy (a scan with no text layer, a document robots.txt keeps it from fetching, no link).
 
 NLRB text: the NLRB's robots.txt disallows its documents; the owner decided on 2026-12-04 that the mirror reads them
 anyway (public records, no API, fetched politely), so NLRB decisions get summaries like the others.
@@ -56,6 +63,9 @@ OK_STATUSES = {"ok", "ok_pdf", "ok_ocr"}    # the mirrors' text_status values th
 SIDES = ("employee or union", "agency or employer", "partly each", "sent back for more proceedings",
          "no ruling on the merits", "no two sides")
 SHOWN = ("shown", "cached")       # statuses whose summary is printed
+# the mirrors' text_status values (prefixes) that record a fetch or extraction that went wrong, as opposed to text
+# that isn't there by nature or policy ("no text layer", "not fetched: robots.txt disallows", "no document link")
+FAILED_TEXT = ("fetch failed", "extract failed", "HTTP ")
 API_KEY_ENV = "ANTHROPIC_API_KEY"
 
 PROMPT = YAML["summary_prompt"]
@@ -342,6 +352,35 @@ def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Cal
     if over:
         print(f"WARNING summaries: cap of {cap} reached; {over} more decisions are plain lines", file=sys.stderr)
     return {"shown": shown, "records": records, "run": run}
+
+
+def text_failed(why: str | None) -> bool:
+    """Whether a decision's missing text is a failed read, fetch or extraction (holds the send) rather than text
+    that isn't there (load_texts' reasons)."""
+    why = why or ""
+    if why.startswith("text_unreadable"):
+        return True
+    return why.startswith("text_status: ") and why[len("text_status: "):].startswith(FAILED_TEXT)
+
+
+def record(llm, sm: dict) -> None:
+    """Add the week's summary outcomes (summarize()'s result) to llm, a topic_mail.LLMCheck: each call that still
+    failed, each decision whose text failed to load, and the cap if it left decisions out. A missing key is
+    LLMCheck's own problem already."""
+    over = 0
+    for rec in sm["records"].values():
+        label = f"{rec['board']} {rec.get('cite') or rec['url']}"
+        status = rec["status"]
+        if status in ("api_error", "skipped_after_errors"):
+            llm.failed(f"summary {label}", rec.get("reason") or status)
+        elif status == "no_text" and text_failed(rec.get("reason")):
+            llm.failed(f"text {label}", rec.get("reason"))
+        elif status == "over_cap":
+            over += 1
+        elif status in SHOWN or status == "failed_checks":
+            llm.ok()
+    if over:   # the cap is there for cost: a week it cuts short is held, not sent with plain lines
+        llm.failed("capped summaries", f"spend cap: {over} decisions with text past the cap of {sm['run']['cap']}")
 
 
 def _add(rec: dict, run: dict, u: dict) -> None:
