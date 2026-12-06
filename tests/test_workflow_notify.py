@@ -8,8 +8,8 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 WF = yaml.safe_load((ROOT / ".github" / "workflows" / "weekly.yml").read_text())
-PIN = "8d24c39"   # the pip pin (short)
-SHA = "8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e"   # uses: lines need the full SHA
+PIN = "1533528"   # the pip pin (short)
+SHA = "15335284bae4b61bf3212f8d4fb349de39259eed"   # uses: lines need the full SHA
 
 
 def test_send_step_uses_send_mode():
@@ -49,3 +49,11 @@ def test_a_scheduled_dispatch_acts_as_the_scheduled_run():
     text = (ROOT / ".github" / "workflows" / "weekly.yml").read_text()
     assert "event_name" not in text and "github.event.schedule" not in text
     assert set(WF[True]) == {"workflow_dispatch"}   # only the Worker schedules: no GitHub schedule
+
+
+def test_mirror_health_runs_before_the_send_and_blocks():
+    steps = WF["jobs"]["week"]["steps"]
+    names = [s.get("name", "") for s in steps]
+    health = next(s for s in steps if s.get("name", "").startswith("Mirror health"))
+    assert names.index(health["name"]) < names.index("Draft or send")
+    assert "if" not in health and "continue-on-error" not in health   # a gate: a failure stops the send

@@ -141,6 +141,7 @@ text:
   # a line whose decision is dated well before the week: the mirror only now has it
   late_date: "{date}; first seen this week"
   problem_unreadable: "its mirror couldn't be read ({error})"
+  problem_new_mirror: "its mirror began during the week, so there is nothing to compare it with"
   reason_unreadable: "couldn't read its refresh history ({error})"
   reason_off: its daily refresh is turned off
   reason_failed: its refresh hasn't succeeded this week

@@ -9,7 +9,8 @@ and starts seven days earlier. A decision is in the email when its mirror first 
 
 --mode dry-run (default) writes out/<week>.md and out/<week>.json and touches nothing else; draft saves a
 checked Buttondown draft; send sends. A week with no new decisions sends nothing. A send goes ahead only if
-at least one board's mirror was refreshed during the week (coverage.py); otherwise a draft is saved and the
+every board's mirror was refreshed during the week and could be compared (coverage.py; a mirror that began during
+the week counts as not checked); otherwise a draft is saved and the
 run exits 3 (topic_mail.HELD_EXIT), so the scheduled run goes red. Every board whose mirror wasn't refreshed is
 named in the run log (stderr), in out/<week>.json and in the email ("Not checked this week").
 
@@ -18,7 +19,8 @@ summary call failed after its retries, ANTHROPIC_API_KEY is missing, the summary
 mirror couldn't be read, or more than half of the decisions with a text source have no usable text (missing, or its
 fetch or extraction failed; summaries.record). Fewer than that go out as plain lines and are listed in the run's
 JSON (`llm.notes`). A week that looks quiet checks the
-same problems first: a quiet week with any of them exits 3 (there is no draft to save). A rerun of a week already
+same problems first, and the boards' coverage: a quiet week with any of them exits 3 via topic_mail.quiet_exit
+(there is no draft to save). A rerun of a week already
 sent exits 0. out/<week>.json records the check (`llm`).
 """
 from __future__ import annotations
@@ -29,7 +31,7 @@ import json
 import sys
 from pathlib import Path
 
-from topic_mail import HELD_EXIT, HeldSend, LLMCheck, posts
+from topic_mail import HELD_EXIT, HeldSend, LLMCheck, posts, quiet_exit
 
 from . import coverage, digest, summaries
 from .boards import BOARDS
@@ -135,6 +137,13 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None, llm: LLMChec
     return {"meta": meta, "subject": subj, "body": text}
 
 
+def uncovered(meta: dict) -> list[str]:
+    """The boards the week couldn't vouch for: the refresh workflow didn't run (coverage.py) or the mirror couldn't
+    be compared (a problem, e.g. it began during the week). Every board is expected every week."""
+    return [f"{k} ({v['coverage'].get('reason') or v.get('problem')})" for k, v in meta["boards"].items()
+            if not v["coverage"]["covered"] or v.get("problem")]
+
+
 def already_sent(ed: str) -> bool:
     """True when Buttondown already has this edition sent or scheduled (topic_mail.find_edition). The scheduled
     rerun a few hours after a successful run checks this before it spends a model call. Any failure to look is
@@ -177,18 +186,17 @@ def main(argv=None) -> int:
     stem = a.out / e["meta"]["edition"]
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=2, default=str))
     summary = {b: v["listed"] for b, v in e["meta"]["boards"].items()}
+    gaps = uncovered(e["meta"])
     if e["meta"]["quiet"]:
         print(json.dumps({"edition": e["meta"]["edition"], "quiet": True, "listed": summary}))
-        if llm.problems:   # a week that looks quiet because a mirror couldn't be read isn't quiet
-            print("HELD: the week looks quiet, but: " + " | ".join(llm.problems) + "; failing the run", file=sys.stderr)
-            return HELD_EXIT
-        return 0
+        # A quiet week is only quiet if every board was checked (coverage) and the mirrors could be read (llm.problems).
+        return quiet_exit(llm.problems + [f"board not checked: {g}" for g in gaps], "boards-weekly")
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
     print(json.dumps({"edition": e["meta"]["edition"], "quiet": False, "listed": summary,
                       "file": str(stem.with_suffix(".md"))}))
-    held = a.mode == "send" and not any(v["coverage"]["covered"] for v in e["meta"]["boards"].values())
+    held = a.mode == "send" and bool(gaps)
     if held:   # a held send saves a draft and then fails the run, so someone notices
-        print("NOT SENDING, saving a draft instead: no board's mirror was refreshed this week", file=sys.stderr)
+        print("NOT SENDING, saving a draft instead: board(s) not checked this week: " + "; ".join(gaps), file=sys.stderr)
         a.mode = "draft"
     if a.mode != "dry-run" or a.check_buttondown:
         from topic_mail import send
@@ -207,11 +215,12 @@ def main(argv=None) -> int:
             return HELD_EXIT
         print(json.dumps({"topic": TOPIC, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
         if a.mode == "send" and not a.example and posts.was_sent(r):
-            p = posts.write_post(Path("."), TOPIC, SLUG, e["meta"]["edition"], e["subject"], e["body"])
+            sj, bd, when = posts.sent_copy(r, e["subject"], e["body"])   # on a rerun, what Buttondown actually sent
+            p = posts.write_post(Path("."), TOPIC, SLUG, e["meta"]["edition"], sj, bd, sent_at=when)
             add_front_matter(p, PERIOD_KEY, e["meta"]["period"])
             print(json.dumps({"post": str(p)}))
     if held:
-        print("HELD: the scheduled send was saved as a draft because no mirror was refreshed; failing the run",
+        print("HELD: the scheduled send was saved as a draft because a board was not checked; failing the run",
               file=sys.stderr)
         return HELD_EXIT
     return 0
