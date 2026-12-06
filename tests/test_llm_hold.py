@@ -1,6 +1,7 @@
-"""2026-12-06, the owner's rule: a send is held (draft saved, exit 3) when any summary call still fails after its
-retries, ANTHROPIC_API_KEY is missing, the summary cap leaves decisions out, a board's mirror can't be read, or a
-decision's text failed to load (summaries.record, topic_mail.LLMCheck). A summary that failed its checks is not a
+"""2026-12-05, the owner's rule: a send is held (draft saved, exit 3) when any summary call still fails after its
+retries, ANTHROPIC_API_KEY is missing, the summary cap leaves decisions out, a board's mirror can't be read, or more
+than half of the decisions with a text source have no usable text (summaries.record, topic_mail.LLMCheck). One
+decision whose text is missing or failed to fetch or extract doesn't hold. A summary that failed its checks is not a
 failure, nor is text the mirror says isn't there by nature or policy. A week that looks quiet checks the same first.
 Buttondown is faked at topic_mail.core's HTTP helpers, so topic_mail's real send() decides; Claude is mocked."""
 import datetime as dt
@@ -17,7 +18,7 @@ from boards_weekly.boards import BY_KEY
 from boards_weekly.snapshot import BoardWeek
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from test_summaries import END, GOOD, FakeClaude, fake_build, item, mixed_week, texts_for, week  # noqa: E402
+from test_summaries import END, GOOD, TEXT, FakeClaude, fake_build, item, mixed_week, texts_for, week  # noqa: E402
 
 ARGS = ["--end", END.isoformat()]
 BOARDS = tuple(BY_KEY[k] for k in ("mspb", "nlrb", "flra"))
@@ -54,21 +55,53 @@ def test_the_cap_leaving_decisions_out_is_recorded():
     assert llm.failures == [] and llm.capped_items == ["summaries: 2 decisions with text past the cap of 3"]
 
 
-@pytest.mark.parametrize("why, holds", [
-    ("text_unreadable: OSError", True),
-    ("text_status: fetch failed: not a PDF (content-type text/html; charset=utf-8)", True),
-    ("text_status: extract failed: pdftotext exit 99: Syntax Error", True),
-    ("text_status: HTTP 404", True),
-    ("text_status: no text layer", False),
-    ("text_status: not fetched: robots.txt disallows", False),
-    ("text_status: no document link", False),
-    ("text_too_short: 120 characters", False),
-    ("not_in_text_file", True),   # mirror lag holds (owner, 2026-12-05)
+FAILED_TEXT_REASONS = [
+    "text_unreadable: OSError",
+    "text_status: fetch failed: not a PDF (content-type text/html; charset=utf-8)",
+    "text_status: extract failed: pdftotext exit 99: Syntax Error",
+    "text_status: HTTP 404",
+    "not_in_text_file",
+]
+
+
+@pytest.mark.parametrize("why", FAILED_TEXT_REASONS)
+def test_one_decision_whose_text_is_missing_or_failed_doesnt_hold_but_most_do(why):
+    ws = [week("mspb", [item(n=i) for i in range(1, 5)])]
+    items = ws[0].items
+    texts = texts_for(ws)
+    texts[items[0].url] = {"text": None, "why": why}
+    llm = recorded(summaries.summarize(ws, texts, ask=FakeClaude(GOOD), environ={}))
+    assert llm.problems == [] and len(llm.notes) == 1          # one of four: logged, not held
+    texts[items[1].url] = {"text": None, "why": why}
+    llm = recorded(summaries.summarize(ws, texts, ask=FakeClaude(GOOD), environ={}))
+    assert llm.problems == []                                  # two of four is half, not more than half
+    texts[items[2].url] = {"text": None, "why": why}
+    llm = recorded(summaries.summarize(ws, texts, ask=FakeClaude(GOOD), environ={}))
+    assert llm.problems and "more than 50%" in llm.problems[0]  # three of four
+
+
+def test_the_denominator_leaves_out_decisions_with_no_text_source():
+    ws = [week("mspb", [item(n=1), item(n=2)]), week("nlrb", [item("nlrb", n=i) for i in range(3, 9)])]
+    texts = texts_for(ws)
+    for it in ws[1].items:
+        texts[it.url] = {"text": None, "why": "no_text_source"}
+    texts[ws[0].items[0].url] = {"text": None, "why": "not_in_text_file"}   # 1 of the 2 that have a source
+    llm = recorded(summaries.summarize(ws, texts, ask=FakeClaude(GOOD), environ={}))
+    assert llm.n_items == 2 and llm.problems == []
+
+
+@pytest.mark.parametrize("why", [
+    "text_status: no text layer",
+    "text_status: not fetched: robots.txt disallows",
+    "text_status: no document link",
+    "text_too_short: 120 characters",
+    "no_text_source",
 ])
-def test_only_a_failed_read_fetch_or_extraction_of_the_text_holds(why, holds):
+def test_text_the_mirror_says_isnt_there_is_not_a_failure(why):
     ws = [week("mspb", [item(n=1)])]
     sm = summaries.summarize(ws, {ws[0].items[0].url: {"text": None, "why": why}}, ask=FakeClaude(GOOD), environ={})
-    assert bool(recorded(sm).problems) is holds
+    llm = recorded(sm)
+    assert llm.problems == [] and llm.notes == [] and llm.item_failures == []
 
 
 # ---------- run.main with topic_mail's real send() ----------
@@ -98,9 +131,9 @@ def went_out(writes) -> bool:
     return any(w["live"] for w in writes)
 
 
-def week_run(monkeypatch, tmp_path, claude, key=True, ws=None, unreadable=()):
+def week_run(monkeypatch, tmp_path, claude, key=True, ws=None, unreadable=(), texts=None):
     """run.main --mode send for a week of mixed_week()'s decisions (or ws), Claude mocked; boards in `unreadable`
-    raise when read."""
+    raise when read; texts(weeks) replaces the decisions' text."""
     if key:
         monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     else:
@@ -108,6 +141,8 @@ def week_run(monkeypatch, tmp_path, claude, key=True, ws=None, unreadable=()):
     monkeypatch.setattr(summaries, "sleep", lambda s: None)
     ws = ws if ws is not None else mixed_week()[0]
     fake_build(monkeypatch, ws)
+    if texts:
+        monkeypatch.setattr(summaries, "load_texts", texts)
 
     def board_week(b, s, e):
         if b.key in unreadable:
@@ -147,10 +182,32 @@ def test_no_api_key_holds(monkeypatch, tmp_path, buttondown):
     assert "no ANTHROPIC_API_KEY" in meta["llm"]["problems"]
 
 
+def lagging(n_missing):
+    """load_texts for a week where the first n_missing decisions' text isn't in the mirror."""
+    def load(weeks):
+        out = {it.url: {"text": TEXT, "why": None} for w in weeks for it in w.items}
+        for u in list(out)[:n_missing]:
+            out[u] = {"text": None, "why": "not_in_text_file"}
+        return out
+    return load
+
+
+def test_one_decision_without_text_sends_and_logs_it(monkeypatch, tmp_path, buttondown):
+    code, meta = week_run(monkeypatch, tmp_path, FakeClaude(GOOD), texts=lagging(1))
+    assert code == 0 and went_out(buttondown)
+    assert meta["llm"]["problems"] == [] and len(meta["llm"]["notes"]) == 1
+
+
+def test_most_decisions_without_text_hold(monkeypatch, tmp_path, buttondown):
+    code, meta = week_run(monkeypatch, tmp_path, FakeClaude(GOOD), texts=lagging(5))   # 5 of 7
+    assert code == 3 and not went_out(buttondown) and meta["llm"]["problems"]
+
+
 def test_an_unreadable_mirror_holds(monkeypatch, tmp_path, buttondown):
     code, meta = week_run(monkeypatch, tmp_path, FakeClaude(GOOD), unreadable=("flra",))
     assert code == 3 and not went_out(buttondown)
     assert any("mirror flra: ConnectionError" in p for p in meta["llm"]["problems"])
+    assert meta["llm"]["sources_down"]
 
 
 def test_a_quiet_week_with_an_unreadable_mirror_holds_instead_of_exiting_0(monkeypatch, tmp_path, buttondown, capsys):

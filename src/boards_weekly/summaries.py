@@ -22,11 +22,12 @@ per week, most important first (the rest are plain lines, logged); with no ANTHR
 MAX_API_ERRORS API errors in a row, the email is built without summaries, the problem is logged and recorded in the
 JSON (`summary_run.errors`).
 
-Held sends (owner's rule, 2026-12-06; record() and topic_mail.LLMCheck): the email is not sent, only saved as a
+Held sends (owner's rule, 2026-12-05; record() and topic_mail.LLMCheck): the email is not sent, only saved as a
 draft, when any summary call still failed after both passes, when ANTHROPIC_API_KEY is missing, when more decisions
-had text than MAX_SUMMARIES (the cap left some unsummarized), or when a decision's text couldn't be read: its text
-file failed to load, the mirror records a failed fetch or extraction for it (FAILED_TEXT), or it has no text row
-at all at the newest commit (not_in_text_file; owner's call 2026-12-05). A summary that failed
+had text than MAX_SUMMARIES (the cap left some unsummarized), or when more than half of the decisions with a text
+source have no usable text: its text file failed to load, the mirror records a failed fetch or extraction for it
+(FAILED_TEXT), or it has no text row at all at the newest commit (not_in_text_file). One or a few of those go out as
+plain lines and are logged (llm.notes). A summary that failed
 its checks twice does not hold the send (the checks did their job), and neither does text the mirror says isn't
 there by nature or policy (a scan with no text layer, a document robots.txt keeps it from fetching, no link).
 
@@ -107,8 +108,8 @@ def read_text_rows(repo: str, rev: str, src: TextSource, keys: list[str]) -> pd.
 def load_texts(weeks, reader: Callable = read_text_rows) -> dict[str, dict]:
     """{decision url: {"text": str | None, "why": reason there is none}} for every listed decision, read at the
     mirror's newest commit when the run read it (text_commit; the decisions themselves are picked at the
-    window-end commit). Owner's call 2026-12-05: text that landed after the window still counts, and text still
-    missing at that commit holds the send (text_failed)."""
+    window-end commit). Owner's call 2026-12-05: text that landed after the window still counts; text still
+    missing at that commit is an item failure (text_failed)."""
     out: dict[str, dict] = {}
     for w in weeks:
         if not w.items:
@@ -361,9 +362,9 @@ def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Cal
 
 def text_failed(why: str | None) -> bool:
     """Whether a decision's missing text is a failed read, fetch or extraction (holds the send) rather than text
-    that isn't there (load_texts' reasons). A decision the board lists whose text hasn't reached the mirror yet
-    (not_in_text_file) holds too: owner's rule 2026-12-05, a decision in the window without its text is an upstream
-    gap, not a decision with no text."""
+    that isn't there (load_texts' reasons). A decision the board lists whose text still isn't in the mirror at its
+    newest commit (not_in_text_file) is one too. Each is one item failing upstream (LLMCheck.item_failed): it doesn't
+    hold the send unless more than half of the decisions with a text source fail."""
     why = why or ""
     if why.startswith("text_unreadable") or why == "not_in_text_file":
         return True
@@ -372,16 +373,18 @@ def text_failed(why: str | None) -> bool:
 
 def record(llm, sm: dict) -> None:
     """Add the week's summary outcomes (summarize()'s result) to llm, a topic_mail.LLMCheck: each call that still
-    failed, each decision whose text failed to load, and the cap if it left decisions out. A missing key is
-    LLMCheck's own problem already."""
+    failed (holds), each decision whose text is missing or failed to load, fetch or extract (item_failed: holds only
+    past half of the decisions with a text source), and the cap if it left decisions out (holds). A missing key is
+    LLMCheck's own problem already. The item count is every listed decision except the no_text_source ones."""
     over = 0
+    llm.items(sum(1 for r in sm["records"].values() if r["status"] != "no_text_source"))
     for rec in sm["records"].values():
         label = f"{rec['board']} {rec.get('cite') or rec['url']}"
         status = rec["status"]
         if status in ("api_error", "skipped_after_errors"):
             llm.failed(f"summary {label}", rec.get("reason") or status)
         elif status == "no_text" and text_failed(rec.get("reason")):
-            llm.failed(f"text {label}", rec.get("reason"))
+            llm.item_failed(f"text {label}", rec.get("reason"))
         elif status == "over_cap":
             over += 1
         elif status in SHOWN or status == "failed_checks":

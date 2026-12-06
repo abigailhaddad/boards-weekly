@@ -69,7 +69,7 @@ jobs:
         # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to; a dry-run
         # dispatch skips this step. A held send exits 3 and fails the step, so the posts step below (if: success())
         # doesn't run and a held week is never saved as sent.
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@afb669023da7264360579969c7f1ed7086425790
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@d4556fd10caed3981a26777a7c57f3b7b53f206c
         env:
           END: ${{ inputs.end }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # the rerun reuses the build step's summaries from out/
@@ -122,7 +122,7 @@ jobs:
   notify:
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@afb669023da7264360579969c7f1ed7086425790
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@d4556fd10caed3981a26777a7c57f3b7b53f206c
     permissions:
       issues: write
     with:

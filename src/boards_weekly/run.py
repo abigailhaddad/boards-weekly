@@ -13,9 +13,11 @@ at least one board's mirror was refreshed during the week (coverage.py); otherwi
 run exits 3 (topic_mail.HELD_EXIT), so the scheduled run goes red. Every board whose mirror wasn't refreshed is
 named in the run log (stderr), in out/<week>.json and in the email ("Not checked this week").
 
-Model calls (owner's rule, 2026-12-06; topic_mail.LLMCheck): a send is also held (draft saved, exit 3) when any
+Model calls (owner's rule, 2026-12-05; topic_mail.LLMCheck): a send is also held (draft saved, exit 3) when any
 summary call failed after its retries, ANTHROPIC_API_KEY is missing, the summary cap left decisions out, a board's
-mirror couldn't be read, or a decision's text failed to load (summaries.record). A week that looks quiet checks the
+mirror couldn't be read, or more than half of the decisions with a text source have no usable text (missing, or its
+fetch or extraction failed; summaries.record). Fewer than that go out as plain lines and are listed in the run's
+JSON (`llm.notes`). A week that looks quiet checks the
 same problems first: a quiet week with any of them exits 3 (there is no draft to save). A rerun of a week already
 sent exits 0. out/<week>.json records the check (`llm`).
 """
@@ -99,7 +101,7 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None, llm: LLMChec
             from .snapshot import BoardWeek
             weeks.append(BoardWeek(b, problem=t("problem_unreadable", error=type(exc).__name__)))
             print(f"{b.key}: {exc!r}", file=sys.stderr)
-            llm.failed(f"mirror {b.key}", exc)   # its decisions would drop out of the email: holds the send
+            llm.source_down(f"mirror {b.key}", exc)   # its decisions would drop out of the email: holds the send
     meta = {
         "topic": TOPIC, "edition": edition(end), "period": digest.period(end), "window_start": start.isoformat(), "window_end": end.isoformat(),
         "boards": {w.board.key: {
@@ -152,9 +154,9 @@ def main(argv=None) -> int:
     if end > now:
         ap.error(f"--end {end.isoformat()} is in the future; the week would be incomplete")
 
-    llm = LLMCheck()   # no ANTHROPIC_API_KEY, a failed call, an unreadable mirror or text, or the cap: holds a send
+    llm = LLMCheck()   # no ANTHROPIC_API_KEY, a failed call, an unreadable mirror, the cap, or most texts missing: holds a send
     e = build(end, out=a.out, llm=llm)
-    e["meta"]["llm"] = {**llm.summary(), "problems": llm.problems}
+    e["meta"]["llm"] = {**llm.summary(), "problems": llm.problems, "notes": llm.notes}
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / e["meta"]["edition"]
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=2, default=str))
