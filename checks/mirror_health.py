@@ -2,7 +2,8 @@
 
     python checks/mirror_health.py out/2026-11-30.json [out/2026-11-30.md]
 
-For each board, reads the mirror at the exact commit the digest used and, for the decisions new this week
+For each board, reads the mirror at the exact commits the digest used (fields at the window-end commit, text at the
+newest commit when the run read it, `text_commit`) and, for the decisions new this week
 (the run's JSON lists their keys per file), reports:
 
 - fields: every field a line of the email needs is filled (an empty FSIP `parties` showed only a case number);
@@ -12,12 +13,13 @@ For each board, reads the mirror at the exact commit the digest used and, for th
   whose links are listed as not checked.
 
 - summaries: the run's JSON says whether the summaries (Claude) were made: a missing ANTHROPIC_API_KEY or API errors
-  are problems (the email went out without summaries, or with fewer); a summary that failed its checks twice is not
-  (its decision was shown as a plain line; the check did its job) and is only counted;
+  are problems (since 2026-12-06 they also hold the send before it happens: run.py, topic_mail.LLMCheck); a summary
+  that failed its checks twice is not (its decision was shown as a plain line; the check did its job) and is only
+  counted;
 
 Exit status 1 on any problem not in KNOWN_GAPS. A known gap is still printed every week, so it isn't forgotten;
-remove its entry when the mirror is fixed. The weekly workflow runs this after the send, so a failure never holds
-up the email but does turn the run red and open an issue.
+remove its entry when the mirror is fixed. The weekly workflow runs this after the send, so the checks here don't
+hold up the email but do turn the run red and open an issue.
 """
 import json
 import re
@@ -86,7 +88,9 @@ def board_problems(board, m):
     listed = set(m["listed_keys"])
     if not listed:
         return out, known
+    trev = m.get("text_commit") or rev   # runs before 2026-12-05 read text at the window-end commit
     files = set(list_repo_files(repo, repo_type="dataset", revision=rev))
+    tfiles = files if trev == rev else set(list_repo_files(repo, repo_type="dataset", revision=trev))
     for path, keys in new_by_file.items():
         keys &= listed   # backfill (old decisions added late) isn't in the email
         if not keys or (board, path) not in FIELDS:
@@ -101,12 +105,12 @@ def board_problems(board, m):
                 (known if (board, path, col) in KNOWN_GAPS else out).append(msg)
     tfile, tkey, dkey, tlen = TEXT[board]
     gap = (board, "text")
-    if tfile and tfile not in files:
+    if tfile and tfile not in tfiles:
         (known if gap in KNOWN_GAPS else out).append(f"{board}: no {tfile} in the mirror")
         return out, known
     have = set()
-    for path in ([tfile] if tfile else [p for (b, p) in FIELDS if b == board and p in files]):
-        t = read(repo, path, rev)
+    for path in ([tfile] if tfile else [p for (b, p) in FIELDS if b == board and p in tfiles]):
+        t = read(repo, path, trev)
         if tlen in t:
             have |= set(t.loc[t[tlen].fillna(0) >= MIN_TEXT_CHARS, tkey].astype(str))
     missing = sorted(listed - have)

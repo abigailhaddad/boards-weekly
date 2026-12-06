@@ -1,11 +1,14 @@
 # Builds the weekly "Board decisions this week" email for the Federal Data Stories newsletter: decisions that the
 # six board mirrors on Hugging Face first recorded in the seven days before Friday 14:00 UTC. Code, plus a Claude
-# summary of each decision that passes the code's checks (without the key the email is built without summaries and
-# the mirror-health step fails the run afterwards).
+# summary of each decision that passes the code's checks. Since 2026-12-06 a send is held (draft saved, exit 3, the
+# run fails and notify opens an issue) when ANTHROPIC_API_KEY is missing, a summary call still fails after its
+# retries, the summary cap leaves decisions out, a mirror can't be read, or a decision's text failed to load
+# (src/boards_weekly/run.py, summaries.py). A week that looks quiet with any of those also fails.
 #
 # Secrets: ANTHROPIC_API_KEY (the summaries), BUTTONDOWN_API_KEY (draft/send), PREVIEW_TO (example runs: the only address a test copy goes to).
 # A scheduled run SENDS only when the repository variable SEND_ENABLED is "true"; otherwise it saves a draft.
-# A week with nothing new sends nothing. Mode dry-run (default for manual runs) writes out/ only.
+# A week with nothing new sends nothing (unless it only looks quiet: see above). Mode dry-run (default for manual
+# runs) writes out/ only.
 # The newsletter-cron Worker (abigailhaddad/topic-mail cron-trigger/) starts the run Fridays 9:00 am Eastern with a
 # dispatch, scheduled: true, which is the scheduled run.
 name: Weekly board decisions
@@ -41,7 +44,7 @@ concurrency:
 jobs:
   week:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35   # a normal run takes 1-2 min; model-call retries may wait up to 600 s in each of the two steps that call the API
     env:
       BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
       PREVIEW_TO: ${{ secrets.PREVIEW_TO }}   # a secret so the address stays out of this public repo's logs
@@ -64,8 +67,9 @@ jobs:
           python checks/independent.py "$f" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Draft or send
         # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to; a dry-run
-        # dispatch skips this step. A held send exits 3 and fails the step.
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@368f74fb37ae2ca07fbb350b0a20e444f02659fb
+        # dispatch skips this step. A held send exits 3 and fails the step, so the posts step below (if: success())
+        # doesn't run and a held week is never saved as sent.
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e
         env:
           END: ${{ inputs.end }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # the rerun reuses the build step's summaries from out/
@@ -102,7 +106,9 @@ jobs:
           exit 1
 
       - name: Mirror health (fields, decision text, the email's lists and links)
-        # After the send, so a gap never holds up the email; a problem fails the run, which opens an issue.
+        # After the send; a problem fails the run, which opens an issue. It records nothing. Failed summary calls, a
+        # missing key and unreadable mirrors or text already held the send in the step above; the field, text-share
+        # and link checks here still don't hold it.
         if: always()
         run: |
           f=$(ls out/*.json 2>/dev/null | head -1)
@@ -116,7 +122,7 @@ jobs:
   notify:
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@368f74fb37ae2ca07fbb350b0a20e444f02659fb
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@8d24c394a3452ce4b65a9f5e5da492d1d0c4ae3e
     permissions:
       issues: write
     with:

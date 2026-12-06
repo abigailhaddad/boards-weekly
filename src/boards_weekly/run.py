@@ -12,6 +12,14 @@ checked Buttondown draft; send sends. A week with no new decisions sends nothing
 at least one board's mirror was refreshed during the week (coverage.py); otherwise a draft is saved and the
 run exits 3 (topic_mail.HELD_EXIT), so the scheduled run goes red. Every board whose mirror wasn't refreshed is
 named in the run log (stderr), in out/<week>.json and in the email ("Not checked this week").
+
+Model calls (owner's rule, 2026-12-05; topic_mail.LLMCheck): a send is also held (draft saved, exit 3) when any
+summary call failed after its retries, ANTHROPIC_API_KEY is missing, the summary cap left decisions out, a board's
+mirror couldn't be read, or more than half of the decisions with a text source have no usable text (missing, or its
+fetch or extraction failed; summaries.record). Fewer than that go out as plain lines and are listed in the run's
+JSON (`llm.notes`). A week that looks quiet checks the
+same problems first: a quiet week with any of them exits 3 (there is no draft to save). A rerun of a week already
+sent exits 0. out/<week>.json records the check (`llm`).
 """
 from __future__ import annotations
 
@@ -21,7 +29,7 @@ import json
 import sys
 from pathlib import Path
 
-from topic_mail import HELD_EXIT, posts
+from topic_mail import HELD_EXIT, HeldSend, LLMCheck, posts
 
 from . import coverage, digest, summaries
 from .boards import BOARDS
@@ -76,7 +84,10 @@ def prior_summaries(out: Path | None, end: dt.datetime) -> dict:
         return {}
 
 
-def build(end: dt.datetime, boards=BOARDS, out: Path | None = None) -> dict:
+def build(end: dt.datetime, boards=BOARDS, out: Path | None = None, llm: LLMCheck | None = None) -> dict:
+    """The week's email. llm: the run's topic_mail.LLMCheck; an unreadable mirror and the summaries' failures are
+    recorded on it (a new one if not given)."""
+    llm = llm if llm is not None else LLMCheck()
     start = end - dt.timedelta(days=7)
     weeks, cov = [], {}
     for b in boards:
@@ -90,11 +101,13 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None) -> dict:
             from .snapshot import BoardWeek
             weeks.append(BoardWeek(b, problem=t("problem_unreadable", error=type(exc).__name__)))
             print(f"{b.key}: {exc!r}", file=sys.stderr)
+            llm.source_down(f"mirror {b.key}", exc)   # its decisions would drop out of the email: holds the send
     meta = {
         "topic": TOPIC, "edition": edition(end), "period": digest.period(end), "window_start": start.isoformat(), "window_end": end.isoformat(),
         "boards": {w.board.key: {
             "hf_repo": w.board.hf_repo, "commit": w.commit, "commit_date": w.commit_date,
             "base_commit": w.base_commit, "base_commit_date": w.base_commit_date,
+            "text_commit": w.text_commit, "text_commit_date": w.text_commit_date,
             "listed": len(w.items), "backfill": len(w.backfill), "typical_week": w.typical, "problem": w.problem,
             "files": [{"path": f.path, "new": len(f.new_keys), "removed": f.removed, "rows_before": f.rows_before,
                        "rows_now": f.rows_now, "rebuilt": f.rebuilt, "new_keys": f.new_keys} for f in w.files],
@@ -108,6 +121,7 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None) -> dict:
     for w in weeks:
         w.items = digest.collapse(w.items)   # summaries are of the decisions as listed
     sm = summaries.summarize(weeks, summaries.load_texts(weeks), prior=prior_summaries(out, end))
+    summaries.record(llm, sm)
     meta["summaries"], meta["summary_run"] = sm["records"], sm["run"]
     text, lead = digest.body(weeks, cov, end, sm["shown"])
     meta["lead"] = {k: (v if k != "items" else [it.key for it in v]) for k, v in lead.items()}
@@ -119,6 +133,18 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None) -> dict:
         meta["subject_problems"] = problems
         subj = digest.subject_name()
     return {"meta": meta, "subject": subj, "body": text}
+
+
+def already_sent(ed: str) -> bool:
+    """True when Buttondown already has this edition sent or scheduled (topic_mail.find_edition). The scheduled
+    rerun a few hours after a successful run checks this before it spends a model call. Any failure to look is
+    'no': the build and send() go on and make the same check themselves."""
+    try:
+        from topic_mail.core import DONE, find_edition
+        return any(e.get("status") in DONE for e in find_edition(TOPIC, ed))
+    except Exception as exc:
+        print(f"could not check whether {ed} was already sent ({type(exc).__name__}); going on", file=sys.stderr)
+        return False
 
 
 def main(argv=None) -> int:
@@ -140,13 +166,22 @@ def main(argv=None) -> int:
     if end > now:
         ap.error(f"--end {end.isoformat()} is in the future; the week would be incomplete")
 
-    e = build(end, out=a.out)
+    if a.mode == "send" and not a.example and already_sent(edition(end)):   # a second run of the week: no model calls
+        print(json.dumps({"edition": edition(end), "already_sent": True}))
+        print("the week's email has already gone out; nothing to do", file=sys.stderr)
+        return 0
+    llm = LLMCheck()   # no ANTHROPIC_API_KEY, a failed call, an unreadable mirror, the cap, or most texts missing: holds a send
+    e = build(end, out=a.out, llm=llm)
+    e["meta"]["llm"] = {**llm.summary(), "problems": llm.problems, "notes": llm.notes}
     a.out.mkdir(parents=True, exist_ok=True)
     stem = a.out / e["meta"]["edition"]
     stem.with_suffix(".json").write_text(json.dumps(e["meta"], indent=2, default=str))
     summary = {b: v["listed"] for b, v in e["meta"]["boards"].items()}
     if e["meta"]["quiet"]:
         print(json.dumps({"edition": e["meta"]["edition"], "quiet": True, "listed": summary}))
+        if llm.problems:   # a week that looks quiet because a mirror couldn't be read isn't quiet
+            print("HELD: the week looks quiet, but: " + " | ".join(llm.problems) + "; failing the run", file=sys.stderr)
+            return HELD_EXIT
         return 0
     stem.with_suffix(".md").write_text(e["subject"] + "\n\n" + e["body"] + "\n")
     print(json.dumps({"edition": e["meta"]["edition"], "quiet": False, "listed": summary,
@@ -159,7 +194,17 @@ def main(argv=None) -> int:
         from topic_mail import send
         subj = (t("example_prefix") if a.example else "") + e["subject"]
         ed = e["meta"]["edition"] + ("-example" if a.example else "")
-        r = send(TOPIC, subj[:250], e["body"], edition=ed, mode=a.mode, preview_to=a.preview_to or None)
+        try:
+            r = send(TOPIC, subj[:250], e["body"], edition=ed, mode=a.mode, preview_to=a.preview_to or None, llm=llm)
+        except HeldSend as exc:   # send() saved a draft instead (the reasons are on stderr); no post is written
+            r = exc.result
+            print(json.dumps({"topic": TOPIC, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
+            if str(r.get("action", "")).startswith("skipped: already sent"):
+                print("the week's email has already gone out; nothing to hold", file=sys.stderr)
+                return 0
+            print("HELD: model calls or mirror reads failed; the send was saved as a draft; failing the run",
+                  file=sys.stderr)
+            return HELD_EXIT
         print(json.dumps({"topic": TOPIC, **{x: r.get(x) for x in ("action", "id", "status", "tag_id")}}))
         if a.mode == "send" and not a.example and posts.was_sent(r):
             p = posts.write_post(Path("."), TOPIC, SLUG, e["meta"]["edition"], e["subject"], e["body"])

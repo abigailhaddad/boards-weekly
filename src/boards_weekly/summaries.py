@@ -1,6 +1,7 @@
 """What each decision decided and why, written by Claude and accepted only if code can check it against the decision.
 
-For each new decision whose text is in its board's mirror (TEXT_SOURCES, read at the same commit the digest used),
+For each new decision whose text is in its board's mirror (TEXT_SOURCES, read at the mirror's newest commit when the
+run read it, BoardWeek.text_commit: text often lands an hour to days after the decision's row),
 Claude returns a structured answer: who came out ahead (`side`), one sentence on what the board did, one or two
 on the crux (why), the passages it rests on (`quotes`), and whether the decision is routine. The code then checks
 the answer against the decision's own text (check()):
@@ -19,7 +20,16 @@ Money and reliability: summaries are reused from an earlier run of the same week
 when the decision's text, the prompt and the model are unchanged; at most MAX_SUMMARIES decisions are summarized
 per week, most important first (the rest are plain lines, logged); with no ANTHROPIC_API_KEY, or after
 MAX_API_ERRORS API errors in a row, the email is built without summaries, the problem is logged and recorded in the
-JSON (`summary_run.errors`), and checks/mirror_health.py fails the run afterwards.
+JSON (`summary_run.errors`).
+
+Held sends (owner's rule, 2026-12-05; record() and topic_mail.LLMCheck): the email is not sent, only saved as a
+draft, when any summary call still failed after both passes, when ANTHROPIC_API_KEY is missing, when more decisions
+had text than MAX_SUMMARIES (the cap left some unsummarized), or when more than half of the decisions with a text
+source have no usable text: its text file failed to load, the mirror records a failed fetch or extraction for it
+(FAILED_TEXT), or it has no text row at all at the newest commit (not_in_text_file). One or a few of those go out as
+plain lines and are logged (llm.notes). A summary that failed
+its checks twice does not hold the send (the checks did their job), and neither does text the mirror says isn't
+there by nature or policy (a scan with no text layer, a document robots.txt keeps it from fetching, no link).
 
 NLRB text: the NLRB's robots.txt disallows its documents; the owner decided on 2026-12-04 that the mirror reads them
 anyway (public records, no API, fetched politely), so NLRB decisions get summaries like the others.
@@ -56,6 +66,9 @@ OK_STATUSES = {"ok", "ok_pdf", "ok_ocr"}    # the mirrors' text_status values th
 SIDES = ("employee or union", "agency or employer", "partly each", "sent back for more proceedings",
          "no ruling on the merits", "no two sides")
 SHOWN = ("shown", "cached")       # statuses whose summary is printed
+# the mirrors' text_status values (prefixes) that record a fetch or extraction that went wrong, as opposed to text
+# that isn't there by nature or policy ("no text layer", "not fetched: robots.txt disallows", "no document link")
+FAILED_TEXT = ("fetch failed", "extract failed", "HTTP ")
 API_KEY_ENV = "ANTHROPIC_API_KEY"
 
 PROMPT = YAML["summary_prompt"]
@@ -94,7 +107,9 @@ def read_text_rows(repo: str, rev: str, src: TextSource, keys: list[str]) -> pd.
 
 def load_texts(weeks, reader: Callable = read_text_rows) -> dict[str, dict]:
     """{decision url: {"text": str | None, "why": reason there is none}} for every listed decision, read at the
-    commit the digest used."""
+    mirror's newest commit when the run read it (text_commit; the decisions themselves are picked at the
+    window-end commit). Owner's call 2026-12-05: text that landed after the window still counts; text still
+    missing at that commit is an item failure (text_failed)."""
     out: dict[str, dict] = {}
     for w in weeks:
         if not w.items:
@@ -109,9 +124,10 @@ def load_texts(weeks, reader: Callable = read_text_rows) -> dict[str, dict]:
         keys = sorted({it.key for it in w.items})
         for src in sources:
             try:
-                if not file_exists(w.board.hf_repo, w.commit, src.path):
+                rev = w.text_commit or w.commit
+                if not file_exists(w.board.hf_repo, rev, src.path):
                     continue
-                df = reader(w.board.hf_repo, w.commit, src, keys)
+                df = reader(w.board.hf_repo, rev, src, keys)
             except Exception as exc:   # an unreadable text file costs this board's summaries, nothing else
                 error = f"{type(exc).__name__}"
                 print(f"WARNING summaries: {w.board.key} {src.path}: {exc!r}", file=sys.stderr)
@@ -191,9 +207,21 @@ def check(r: dict, text: str) -> list[str]:
 
 # ---------- asking Claude ----------
 
+_CLIENT = None
+
+
+def client():
+    """The run's one model client: topic_mail.anthropic_client retries overloads and rate limits for minutes (a
+    600 s waiting budget shared by the process) before a failed call holds the send. Built on first use."""
+    global _CLIENT
+    if _CLIENT is None:
+        import topic_mail
+        _CLIENT = topic_mail.anthropic_client()
+    return _CLIENT
+
+
 def ask_claude(text: str, prev: dict | None = None, probs: list[str] | None = None) -> tuple[dict, dict]:
     """One structured call: (answer, token use). `prev` and `probs` make it the retry."""
-    import anthropic
     from pydantic import BaseModel
 
     class Answer(BaseModel):
@@ -207,8 +235,8 @@ def ask_claude(text: str, prev: dict | None = None, probs: list[str] | None = No
     if prev:
         msgs += [{"role": "assistant", "content": json.dumps(prev)},
                  {"role": "user", "content": YAML["summary_retry"].format(problems="; ".join(probs or []))}]
-    r = anthropic.Anthropic().beta.messages.parse(model=MODEL, max_tokens=MAX_TOKENS, system=PROMPT, messages=msgs,
-                                                  output_format=Answer)
+    r = client().beta.messages.parse(model=MODEL, max_tokens=MAX_TOKENS, system=PROMPT, messages=msgs,
+                                     output_format=Answer)
     if r.parsed_output is None:
         raise ValueError("the answer could not be parsed")
     return r.parsed_output.model_dump(), {"input_tokens": r.usage.input_tokens, "output_tokens": r.usage.output_tokens}
@@ -338,10 +366,45 @@ def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Cal
         print(f"WARNING summaries: {API_KEY_ENV} is not set; the email is built without summaries", file=sys.stderr)
     run["counts"] = {s: sum(1 for r in records.values() if r["status"] == s) for s in sorted({r["status"] for r in records.values()})}
     run["shown"] = len(shown)
+    import topic_mail
+    run["retry_waited_s"] = round(topic_mail.retry_waited(), 1)   # seconds spent waiting to retry model calls
     over = run["counts"].get("over_cap", 0)
     if over:
         print(f"WARNING summaries: cap of {cap} reached; {over} more decisions are plain lines", file=sys.stderr)
     return {"shown": shown, "records": records, "run": run}
+
+
+def text_failed(why: str | None) -> bool:
+    """Whether a decision's missing text is a failed read, fetch or extraction (holds the send) rather than text
+    that isn't there (load_texts' reasons). A decision the board lists whose text still isn't in the mirror at its
+    newest commit (not_in_text_file) is one too. Each is one item failing upstream (LLMCheck.item_failed): it doesn't
+    hold the send unless more than half of the decisions with a text source fail."""
+    why = why or ""
+    if why.startswith("text_unreadable") or why == "not_in_text_file":
+        return True
+    return why.startswith("text_status: ") and why[len("text_status: "):].startswith(FAILED_TEXT)
+
+
+def record(llm, sm: dict) -> None:
+    """Add the week's summary outcomes (summarize()'s result) to llm, a topic_mail.LLMCheck: each call that still
+    failed (holds), each decision whose text is missing or failed to load, fetch or extract (item_failed: holds only
+    past half of the decisions with a text source), and the cap if it left decisions out (holds). A missing key is
+    LLMCheck's own problem already. The item count is every listed decision except the no_text_source ones."""
+    over = 0
+    llm.items(sum(1 for r in sm["records"].values() if r["status"] != "no_text_source"))
+    for rec in sm["records"].values():
+        label = f"{rec['board']} {rec.get('cite') or rec['url']}"
+        status = rec["status"]
+        if status in ("api_error", "skipped_after_errors"):
+            llm.failed(f"summary {label}", rec.get("reason") or status)
+        elif status == "no_text" and text_failed(rec.get("reason")):
+            llm.item_failed(f"text {label}", rec.get("reason"))
+        elif status == "over_cap":
+            over += 1
+        elif status in SHOWN or status == "failed_checks":
+            llm.ok()
+    if over:   # the cap is there for cost: a week it cuts short is held, not sent with plain lines
+        llm.capped("summaries", f"{over} decisions with text past the cap of {sm['run']['cap']}")
 
 
 def _add(rec: dict, run: dict, u: dict) -> None:

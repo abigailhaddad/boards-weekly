@@ -46,6 +46,8 @@ class BoardWeek:
     commit_date: str | None = None
     base_commit: str | None = None     # newest commit at or before the window's start
     base_commit_date: str | None = None
+    text_commit: str | None = None     # newest commit when the run read the mirror: decision text is read here,
+    text_commit_date: str | None = None   # since text often lands in a later commit than the decision's row
     items: list[Item] = field(default_factory=list)       # listed
     backfill: list[Item] = field(default_factory=list)    # new to the mirror but dated long before
     files: list[FileDiff] = field(default_factory=list)
@@ -97,6 +99,7 @@ def board_week(board: Board, start: dt.datetime, end: dt.datetime) -> BoardWeek:
         bw.problem = "the mirror has no data from before the end of the week"
         return bw
     bw.commit, bw.commit_date = cur[0], cur[1].isoformat()
+    bw.text_commit, bw.text_commit_date = cs[0][0], cs[0][1].isoformat()
     if base is not None:
         bw.base_commit, bw.base_commit_date = base[0], base[1].isoformat()
     if base is None or base[0] == cur[0]:

@@ -12,9 +12,10 @@ def fake(monkeypatch, covered):
     monkeypatch.setattr(run, "build", lambda end, **kw: {"meta": meta, "subject": "S", "body": "B"})
     modes = []
     tm = types.ModuleType("topic_mail")
-    tm.send = lambda topic, subject, body, edition, mode, preview_to: modes.append(mode) or {"action": "draft"}
+    tm.send = lambda topic, subject, body, edition, mode, preview_to, llm=None: modes.append(mode) or {"action": "draft"}
     monkeypatch.setitem(sys.modules, "topic_mail", tm)
     monkeypatch.setattr(run.posts, "was_sent", lambda r: False)
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")   # without it the run's LLMCheck holds (tests/test_llm_hold.py)
     return modes
 
 
@@ -36,3 +37,16 @@ def test_draft_dry_run_and_covered_send_stay_green(monkeypatch, tmp_path):
     modes = fake(monkeypatch, covered=True)
     assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path)]) == 0
     assert modes == ["send"]
+
+
+def test_a_second_run_of_a_sent_week_exits_before_building_or_calling_a_model(monkeypatch, tmp_path):
+    modes = fake(monkeypatch, covered=True)
+    built = []
+    monkeypatch.setattr(run, "build", lambda end, **kw: built.append(1))
+    monkeypatch.setattr(run, "already_sent", lambda ed: ed == "2026-11-23")   # the Monday of the week ending Fri 11-27
+    assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path)]) == 0
+    assert built == [] and modes == []
+    monkeypatch.setattr(run, "already_sent", lambda ed: False)
+    monkeypatch.setattr(run, "build", lambda end, **kw: {"meta": {"edition": "2026-11-23", "quiet": True, "boards": {}},
+                                                       "subject": None, "body": None})
+    assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path)]) == 0   # not sent yet: it builds
