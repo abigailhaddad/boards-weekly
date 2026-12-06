@@ -44,7 +44,7 @@ concurrency:
 jobs:
   week:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35   # a normal run takes 1-2 min; model-call retries may wait up to 600 s in each of the two steps that call the API
     env:
       BUTTONDOWN_API_KEY: ${{ secrets.BUTTONDOWN_API_KEY }}
       PREVIEW_TO: ${{ secrets.PREVIEW_TO }}   # a secret so the address stays out of this public repo's logs
@@ -69,7 +69,7 @@ jobs:
         # topic-mail's send-mode action turns the event and inputs into --mode/--example/--preview-to; a dry-run
         # dispatch skips this step. A held send exits 3 and fails the step, so the posts step below (if: success())
         # doesn't run and a held week is never saved as sent.
-        uses: abigailhaddad/topic-mail/.github/actions/send-mode@d4556fd10caed3981a26777a7c57f3b7b53f206c
+        uses: abigailhaddad/topic-mail/.github/actions/send-mode@c1739284af1db0e6f294abcb4ccbb0ddb01504a5
         env:
           END: ${{ inputs.end }}
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}   # the rerun reuses the build step's summaries from out/
@@ -122,7 +122,7 @@ jobs:
   notify:
     needs: week
     if: always()
-    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@d4556fd10caed3981a26777a7c57f3b7b53f206c
+    uses: abigailhaddad/topic-mail/.github/workflows/notify.yml@c1739284af1db0e6f294abcb4ccbb0ddb01504a5
     permissions:
       issues: write
     with:

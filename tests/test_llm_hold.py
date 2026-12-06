@@ -224,8 +224,11 @@ def test_a_quiet_week_with_no_key_holds_and_a_clean_quiet_week_exits_0(monkeypat
 
 def test_a_rerun_of_a_week_already_sent_exits_0(monkeypatch, tmp_path, buttondown):
     buttondown.existing = [{"id": "em_0", "status": "sent", "absolute_url": "u"}]
-    code, _ = week_run(monkeypatch, tmp_path, FakeClaude(ConnectionError("API unreachable")))
-    assert code == 0 and buttondown == []
+    claude = FakeClaude(ConnectionError("API unreachable"))
+    with pytest.raises(StopIteration):   # week_run reads the run JSON, which is never written: the run stopped first
+        week_run(monkeypatch, tmp_path, claude)
+    assert claude.calls == [] and buttondown == []   # no model call, no write
+    assert run.main(ARGS + ["--mode", "send", "--out", str(tmp_path / "out")]) == 0
 
 
 def test_draft_and_dry_run_with_a_failed_call_stay_green(monkeypatch, tmp_path, buttondown):

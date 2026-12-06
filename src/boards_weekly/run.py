@@ -135,6 +135,18 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None, llm: LLMChec
     return {"meta": meta, "subject": subj, "body": text}
 
 
+def already_sent(ed: str) -> bool:
+    """True when Buttondown already has this edition sent or scheduled (topic_mail.find_edition). The scheduled
+    rerun a few hours after a successful run checks this before it spends a model call. Any failure to look is
+    'no': the build and send() go on and make the same check themselves."""
+    try:
+        from topic_mail.core import DONE, find_edition
+        return any(e.get("status") in DONE for e in find_edition(TOPIC, ed))
+    except Exception as exc:
+        print(f"could not check whether {ed} was already sent ({type(exc).__name__}); going on", file=sys.stderr)
+        return False
+
+
 def main(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="boards-weekly")
     ap.add_argument("--end", help="end of the week (ISO; default the last Friday 14:00 UTC)")
@@ -154,6 +166,10 @@ def main(argv=None) -> int:
     if end > now:
         ap.error(f"--end {end.isoformat()} is in the future; the week would be incomplete")
 
+    if a.mode == "send" and not a.example and already_sent(edition(end)):   # a second run of the week: no model calls
+        print(json.dumps({"edition": edition(end), "already_sent": True}))
+        print("the week's email has already gone out; nothing to do", file=sys.stderr)
+        return 0
     llm = LLMCheck()   # no ANTHROPIC_API_KEY, a failed call, an unreadable mirror, the cap, or most texts missing: holds a send
     e = build(end, out=a.out, llm=llm)
     e["meta"]["llm"] = {**llm.summary(), "problems": llm.problems, "notes": llm.notes}

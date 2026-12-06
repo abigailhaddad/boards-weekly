@@ -207,9 +207,21 @@ def check(r: dict, text: str) -> list[str]:
 
 # ---------- asking Claude ----------
 
+_CLIENT = None
+
+
+def client():
+    """The run's one model client: topic_mail.anthropic_client retries overloads and rate limits for minutes (a
+    600 s waiting budget shared by the process) before a failed call holds the send. Built on first use."""
+    global _CLIENT
+    if _CLIENT is None:
+        import topic_mail
+        _CLIENT = topic_mail.anthropic_client()
+    return _CLIENT
+
+
 def ask_claude(text: str, prev: dict | None = None, probs: list[str] | None = None) -> tuple[dict, dict]:
     """One structured call: (answer, token use). `prev` and `probs` make it the retry."""
-    import anthropic
     from pydantic import BaseModel
 
     class Answer(BaseModel):
@@ -223,8 +235,8 @@ def ask_claude(text: str, prev: dict | None = None, probs: list[str] | None = No
     if prev:
         msgs += [{"role": "assistant", "content": json.dumps(prev)},
                  {"role": "user", "content": YAML["summary_retry"].format(problems="; ".join(probs or []))}]
-    r = anthropic.Anthropic().beta.messages.parse(model=MODEL, max_tokens=MAX_TOKENS, system=PROMPT, messages=msgs,
-                                                  output_format=Answer)
+    r = client().beta.messages.parse(model=MODEL, max_tokens=MAX_TOKENS, system=PROMPT, messages=msgs,
+                                     output_format=Answer)
     if r.parsed_output is None:
         raise ValueError("the answer could not be parsed")
     return r.parsed_output.model_dump(), {"input_tokens": r.usage.input_tokens, "output_tokens": r.usage.output_tokens}
@@ -354,6 +366,8 @@ def summarize(weeks, texts: dict[str, dict], prior: dict | None = None, ask: Cal
         print(f"WARNING summaries: {API_KEY_ENV} is not set; the email is built without summaries", file=sys.stderr)
     run["counts"] = {s: sum(1 for r in records.values() if r["status"] == s) for s in sorted({r["status"] for r in records.values()})}
     run["shown"] = len(shown)
+    import topic_mail
+    run["retry_waited_s"] = round(topic_mail.retry_waited(), 1)   # seconds spent waiting to retry model calls
     over = run["counts"].get("over_cap", 0)
     if over:
         print(f"WARNING summaries: cap of {cap} reached; {over} more decisions are plain lines", file=sys.stderr)

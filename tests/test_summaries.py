@@ -439,3 +439,21 @@ def test_mirror_health_flags_errors_not_failed_checks():
 def test_the_workflow_passes_the_key_to_the_build_steps():
     wf = (Path(__file__).resolve().parents[1] / ".github/workflows/weekly.yml").read_text()
     assert wf.count("ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}") >= 2
+
+
+def test_the_model_client_is_built_once_through_topic_mail_anthropic_client(monkeypatch):
+    import topic_mail
+    made = []
+
+    class Parsed:
+        parsed_output = type("A", (), {"model_dump": lambda self: dict(GOOD)})()
+        usage = type("U", (), {"input_tokens": 1, "output_tokens": 1})()
+
+    class Fake:
+        beta = type("B", (), {"messages": type("M", (), {"parse": staticmethod(lambda **kw: Parsed())})()})()
+
+    monkeypatch.setattr(topic_mail, "anthropic_client", lambda **kw: made.append(kw) or Fake())
+    monkeypatch.setattr(summaries, "_CLIENT", None)
+    summaries.ask_claude("text")
+    summaries.ask_claude("text")
+    assert made == [{}]
