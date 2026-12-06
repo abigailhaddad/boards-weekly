@@ -14,6 +14,9 @@
 # in winter and 14:30 UTC in summer, both after the week's end (Friday 14:00 UTC). At 9:00 am, the old time, a summer
 # run started at 13:00 UTC and picked the week before (2026-12-06).
 name: Weekly board decisions
+# '[scheduled]' marks the run that counts as the scheduled one (the newsletter-cron Worker's dispatch, scheduled: true): the Worker's watchdog and topic-mail's missed-runs check count only marked runs, so a
+# manual test run doesn't hide a missed scheduled run.
+run-name: ${{ inputs.scheduled && format('{0} [scheduled]', github.workflow) || github.workflow }}
 
 on:
   workflow_dispatch:
