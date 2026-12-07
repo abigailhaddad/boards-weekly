@@ -66,14 +66,31 @@ class Board:
 SMALL = {"of", "the", "and", "for", "in", "on", "at", "to", "a", "an", "by"}
 
 
+# kept in capitals when an all-caps name is recased (the names in flra-decisions' FSIP parties), plus Roman numerals
+# and dotted initials ("U.S.", "D.C.")
+ACRONYMS = set("""AFB AFGE AFL AFT ANG BOP CBP CIO CMS DCAA DDESS DHS DLA DOD DOE DOJ DOL DOT EPA FAA FBI FCI FDA FEMA FPAC
+FSIP GSA HHS HUD IAM IAMAW IBT ICE IFPTE IRS LIUNA MEBA NAAE NAGE NAIL NASA NATCA NEA NFFE NIH NLRB NMEBA NOAA NTEU NUWC
+NWSEO OPM POPA SEIU SSA TSA USA USAF USCIS USDA VA II III IV VI VII VIII IX XI XVIII""".split())
+
+
+def _recase(w: str, i: int) -> str:
+    if i and w.lower() in SMALL:
+        return w.lower()
+    if re.fullmatch(r"(?:[A-Z]\.){2,}[,;:)]*", w):
+        return w
+    parts = re.split(r"([A-Z]+)", w)
+    if all(x in ACRONYMS for x in parts[1::2]) and parts[1::2]:
+        return w
+    low = "".join(x if x in ACRONYMS else x.lower() for x in parts)
+    return low if parts[1::2] and parts[1] in ACRONYMS else low[:1].upper() + low[1:]
+
+
 def title_case(s: str | None) -> str:
     """'DEPARTMENT OF HEALTH AND HUMAN SERVICES' -> 'Department of Health and Human Services'. Leaves mixed case alone."""
     s = (s or "").strip()
-    if not s or s != s.upper():
+    if not s or any(w != w.upper() for w in s.split() if w not in SMALL):
         return s
-    words = s.lower().split()
-    out = [w if (i and w in SMALL) else w[:1].upper() + w[1:] for i, w in enumerate(words)]
-    return " ".join(out)
+    return " ".join(_recase(w.upper() if w.lower() not in SMALL else w, i) for i, w in enumerate(s.split()))
 
 
 def to_date(v) -> dt.date | None:

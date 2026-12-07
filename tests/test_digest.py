@@ -83,6 +83,10 @@ def test_title_case():
     assert title_case("DEPARTMENT OF HEALTH AND HUMAN SERVICES") == "Department of Health and Human Services"
     assert title_case("Department of the Army") == "Department of the Army"
     assert title_case("BRIAN GEE") == "Brian Gee"
+    assert title_case("U.S. DEPARTMENT OF VA and SEIU LOCAL 500, AFL-CIO") == \
+        "U.S. Department of VA and SEIU Local 500, AFL-CIO"
+    assert title_case("SOCIAL SECURITY ADMINISTRATION and AMERICAN FEDERATION OF GOVERNMENT EMPLOYEES, COUNCIL 220") == \
+        "Social Security Administration and American Federation of Government Employees, Council 220"
 
 
 def test_mspb_rows():
