@@ -110,7 +110,7 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None, llm: LLMChec
             "hf_repo": w.board.hf_repo, "commit": w.commit, "commit_date": w.commit_date,
             "base_commit": w.base_commit, "base_commit_date": w.base_commit_date,
             "text_commit": w.text_commit, "text_commit_date": w.text_commit_date,
-            "listed": len(w.items), "backfill": len(w.backfill), "typical_week": w.typical, "problem": w.problem,
+            "listed": len(w.items), "backfill": len(w.backfill), "undated": len(w.undated), "typical_week": w.typical, "problem": w.problem,
             "files": [{"path": f.path, "new": len(f.new_keys), "removed": f.removed, "rows_before": f.rows_before,
                        "rows_now": f.rows_now, "rebuilt": f.rebuilt, "new_keys": f.new_keys} for f in w.files],
             "listed_keys": sorted(it.key for it in w.items),

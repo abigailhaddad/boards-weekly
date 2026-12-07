@@ -25,3 +25,20 @@ def test_sites_that_refuse_scripts_are_listed_not_failed():
 def test_filled():
     assert not any(h.filled(v) for v in (None, float("nan"), "", "  ", "(unknown)"))
     assert h.filled("2026 FSIP 006") and h.filled(0)
+
+
+def test_one_blank_field_is_logged_and_a_mostly_blank_column_blocks(monkeypatch):
+    import pandas as pd
+    path = "fsip_decisions.parquet"
+    monkeypatch.setattr(h, "list_repo_files", lambda *a, **k: [path, "decision_text.parquet"])
+
+    def run(parties):
+        keys = [f"k{i}" for i in range(len(parties))]
+        rows = pd.DataFrame({"html_url": keys, "case_number": "1", "issuance_date": "2026-12-01", "parties": parties,
+                             "text_chars": 9999})
+        monkeypatch.setattr(h, "read", lambda *a, **k: rows)
+        return h.board_problems("flra", {"commit": "c", "listed_keys": keys, "files": [{"path": path, "new_keys": keys}]})
+
+    assert run([""])[0] == [] and "parties empty" in run([""])[1][0]
+    assert run(["", "A", "B"])[0] == []
+    assert "parties empty" in run(["", "", "A"])[0][0]
