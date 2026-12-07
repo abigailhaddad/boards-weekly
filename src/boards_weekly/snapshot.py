@@ -11,7 +11,9 @@ Two guards keep a rebuilt or backfilled mirror from flooding an email:
   than REBUILD_MAX rows (including a file that wasn't there at the start), the file is treated as rebuilt:
   nothing from it is listed, and the email says so;
 - a new decision dated more than BACKFILL_DAYS before the window starts is a backfill, not news: it is counted
-  in the email's one-line note on older additions, not listed.
+  in the email's one-line note on older additions, not listed;
+- a new decision with no date can't be told from an old one (2026-12-07: MSPB decisions from 1981 and 1987 arrived
+  undated and led a draft as new), so it is not listed as new either: the email links it in a note of its own.
 """
 from __future__ import annotations
 
@@ -51,6 +53,7 @@ class BoardWeek:
     text_commit_date: str | None = None   # since text often lands in a later commit than the decision's row
     items: list[Item] = field(default_factory=list)       # listed
     backfill: list[Item] = field(default_factory=list)    # new to the mirror but dated long before
+    undated: list[Item] = field(default_factory=list)     # new to the mirror with no date
     files: list[FileDiff] = field(default_factory=list)
     problem: str | None = None         # why this board couldn't be read, if it couldn't
     typical: float | None = 0.0        # decisions per week, dated in the TYPICAL_WEEKS before the window
@@ -130,5 +133,5 @@ def board_week(board: Board, start: dt.datetime, end: dt.datetime) -> BoardWeek:
         if fd.rebuilt:
             continue
         for it in src.to_items(new):
-            (bw.backfill if (it.date is not None and it.date < cutoff) else bw.items).append(it)
+            (bw.undated if it.date is None else bw.backfill if it.date < cutoff else bw.items).append(it)
     return bw

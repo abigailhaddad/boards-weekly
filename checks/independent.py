@@ -76,8 +76,9 @@ def main(meta_path):
                   + ("" if ok else f"; only in check {sorted(new - d)[:5]}, only in digest {sorted(d - new)[:5]}"))
         listed_plus = m["listed"] + m["backfill"]
         rebuilt = any(f["rebuilt"] for f in m["files"])
-        if not rebuilt and len(set(m["listed_keys"])) + m["backfill"] != total:
-            print(f"GAP {board}: listed {len(set(m['listed_keys']))} + backfill {m['backfill']} != {total} new")
+        left_out = m["backfill"] + m.get("undated", 0)
+        if not rebuilt and len(set(m["listed_keys"])) + left_out != total:
+            print(f"GAP {board}: listed {len(set(m['listed_keys']))} + older or undated {left_out} != {total} new")
             gaps += 1
         if board in MESSAGE_COUNT:
             n = sum(int(x.group(1)) for c in cs if start < c[1] <= end

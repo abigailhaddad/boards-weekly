@@ -45,6 +45,7 @@ from .snapshot import BoardWeek
 from .text import TEXT, YAML, t
 
 COLLAPSE_MIN = 3  # this many decisions alike (section_lines) become one line
+UNDATED_CAP = 10  # most undated decisions linked in their note; it says how many of how many when cut
 LATE_DAYS = 7     # a decision dated this many days or more before the window says it was only now first seen
 BATCH_MIN = 10
 BATCH_RATIO = 3.0
@@ -253,11 +254,18 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime, summaries: di
     back = [(w.board.short, len(w.backfill)) for w in weeks if w.backfill]
     if back:
         notes.append(t("note_backfill", items=", ".join(f"{s} {n}" for s, n in back)))
+    undated = [it for w in weeks for it in w.undated]
+    if undated:
+        links = TEXT["many_sep"].join(t("undated_item", board=BY_KEY[it.board].short, decision=named(it))
+                                      for it in undated[:UNDATED_CAP])
+        more = t("undated_more", shown=UNDATED_CAP, n=len(undated)) if len(undated) > UNDATED_CAP else ""
+        notes.append(t("note_undated", items=links) + more)
     rebuilt = [w.board.short for w in weeks if any(f.rebuilt for f in w.files)]
     if rebuilt:
         notes.append(t("note_rebuilt", boards=", ".join(rebuilt)))
     unchecked = {k for k, c in coverage.items() if not c["covered"]} | {w.board.key for w in weeks if w.problem}
-    none = [t("the_board", name=w.board.name) for w in weeks if not w.items and w.board.key not in unchecked]
+    none = [t("the_board", name=w.board.name) for w in weeks
+            if not w.items and not w.undated and w.board.key not in unchecked]
     if none:
         notes.append(t("note_no_decisions", boards=none[0] if len(none) == 1
                        else ", ".join(none[:-1]) + TEXT["and"] + none[-1]))

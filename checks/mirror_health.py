@@ -100,9 +100,12 @@ def board_problems(board, m):
         rows = df[df[key].astype(str).isin(keys)]
         for col in need:
             bad = rows[~rows[col].map(filled)] if col in rows else rows
+            # one row the board left blank is logged, not a reason to hold the email (owner's rule: don't block for
+            # one item broken on the government side); a field blank on most of several new rows is our parser
             if len(bad):
+                broken = len(bad) > 1 and len(bad) > len(rows) / 2
                 msg = f"{board} {path}: {col} empty on {len(bad)} of {len(rows)} new rows: {sorted(bad[key].astype(str))[:5]}"
-                (known if (board, path, col) in KNOWN_GAPS else out).append(msg)
+                (known if (board, path, col) in KNOWN_GAPS or not broken else out).append(msg)
     tfile, tkey, dkey, tlen = TEXT[board]
     gap = (board, "text")
     if tfile and tfile not in tfiles:
@@ -180,7 +183,7 @@ def main(meta_path, md_path=None):
         for u in unchecked:
             known.append(f"link not checked ({NO_SCRIPTS[re.sub(r'^https?://([^/]+).*', r'\1', u)]}): {u}")
     if known:
-        print("Known gaps (not failing; delete from KNOWN_GAPS when fixed):\n" + "\n".join(f"  - {x}" for x in known))
+        print("Not failing (known gaps, single blank fields, unchecked links):\n" + "\n".join(f"  - {x}" for x in known))
     print("healthy" if not problems else f"{len(problems)} problem(s)")
     return 1 if problems else 0
 

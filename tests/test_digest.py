@@ -421,3 +421,26 @@ def test_flra_parties_drop_role_labels_only():
     assert flra_parties("NTEU (Charging Party/Union) and IRS (Respondent)") == "NTEU and IRS"
     assert flra_parties("Local 75 (75) and United States Air Force (Agency)") == "Local 75 (75) and United States Air Force"
     assert flra_parties(None) == ""
+
+
+def test_undated_decisions_never_lead_and_are_linked_in_a_note():
+    old = item("mspb", 1, "Old v. Opm", date=None, details=("X",))
+    w = week("mspb", [item("mspb", 6, "New v. Army")])
+    w.undated = [old]
+    text, lead = digest.body([w], COVERED, END)
+    assert lead["tier"] == 6 and text.count(old.url) == 1
+    assert "with no decision date" in text.split(old.url)[0].split("\n\n")[-1]
+
+
+def test_undated_note_says_how_many_when_cut():
+    w = week("mspb", [item("mspb", 6, "New v. Army")])
+    w.undated = [item("mspb", 1, f"Old {i}", date=None) for i in range(12)]
+    text, _ = digest.body([w], COVERED, END)
+    assert "(10 of 12 shown.)" in text and "Old 10" not in text
+
+
+def test_a_board_with_only_undated_decisions_is_not_called_empty():
+    w = week("cbca", [])
+    w.undated = [item("cbca", 2, "C", date=None)]
+    text, _ = digest.body([week("mspb", [item("mspb", 6, "N")]), w], COVERED, END)
+    assert "No new decisions" not in text
