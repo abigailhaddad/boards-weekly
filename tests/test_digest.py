@@ -270,15 +270,19 @@ def test_subject_of_the_real_nov_27_lead():
 
 def test_every_listed_case_type_fits_and_every_mspb_type_is_listed():
     kinds = digest.TEXT["subject_kinds"]
-    shown = list(digest.TEXT["mspb_case_kinds"].values()) + list(digest.TEXT["mspb_case_codes"].values())
+    shown = list(digest.TEXT["mspb_case_kinds"].values()) + list(digest.TEXT["mspb_case_codes"].values()) + \
+        list(digest.TEXT["nlrb_case_types"].values())
     assert set(shown) == set(kinds)
+    nlrb = set(digest.TEXT["nlrb_case_types"].values())
     for tier in range(1, 7):
         for about in kinds:
+            if (about in nlrb) != (tier == 6):
+                continue                       # NLRB case types lead only NLRB (tier 6) subjects, and MSPB's never do
             it = item("mspb", tier, "Somebody v. Agency")
             it.about = [about]
             subj = digest.subject({"kind": "tier", "tier": tier, "items": [it]})
             assert len(subj) <= digest.SUBJECT_MAX_CHARS and "Somebody" not in subj
-            if tier == 1:
+            if tier == 1 or tier == 6:
                 assert subj.endswith(" on " + kinds[about]), subj
 
 
@@ -448,3 +452,20 @@ def test_a_board_with_only_undated_decisions_is_not_called_empty():
     w.undated = [item("cbca", 2, "C", date=None)]
     text, _ = digest.body([week("mspb", [item("mspb", 6, "N")]), w], COVERED, END)
     assert "No new decisions" not in text
+
+
+def test_subject_of_the_real_dec_14_nlrb_lead():
+    """2026-12-21 review: "Board decisions: published NLRB Board decision" said nothing about the case. 375 NLRB No.
+    75, Oxford Valley Health LLC, case 06-CA-355351 in the mirror: CA is a charge against an employer."""
+    from boards_weekly import boards
+    assert boards.nlrb_kind("06-CA-355351") == "unfair labor practice charge against an employer"
+    assert boards.nlrb_kind("13-RC-372880") == "union election petition"
+    assert boards.nlrb_kind("05-CE-000123") == "" and boards.nlrb_kind("") == ""      # a type not listed: none
+    ov = item("nlrb", 6, "Oxford Valley Health LLC")
+    ov.cite, ov.about = "375 NLRB No. 75", [boards.nlrb_kind("06-CA-355351")]
+    lead = {"kind": "tier", "tier": 6, "items": [ov]}
+    subj = digest.subject(lead)
+    assert subj == "Board decisions: NLRB Board decision on a charge against an employer", subj
+    assert not digest.subject_problems(subj, lead) and len(subj) <= digest.SUBJECT_MAX_CHARS
+    ov.about = []
+    assert digest.subject(lead) == "Board decisions: published NLRB Board decision"   # no type: as before
