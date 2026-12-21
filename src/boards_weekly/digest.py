@@ -348,7 +348,8 @@ def subject_options(lead: dict | None) -> list[str]:
         top = lead_top(lead)
         label = TEXT["subject_tier"][lead["tier"]]
         kind = TEXT["subject_kinds"].get(top.about[0]) if top.about else None
-        return ([t("subject_kind", label=label, kind=kind)] if kind else []) + [label]
+        with_kind = TEXT["subject_tier_with_kind"].get(lead["tier"], label)   # shorter, so "on <kind>" fits
+        return ([t("subject_kind", label=with_kind, kind=kind)] if kind else []) + [label]
     if lead["kind"] == "batch":
         return [t("subject_batch", board=BY_KEY[lead["board"]].short)]
     names = [BY_KEY[k].short for k in lead["boards"]]

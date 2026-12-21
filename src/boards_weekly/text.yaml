@@ -61,10 +61,19 @@ text:
     5: DOL ARB decision
     6: published NLRB Board decision
   subject_kind: "{label} on {kind}"
+  # the tier's label when a kind follows, where the full label leaves no room (published NLRB Board decisions)
+  subject_tier_with_kind:
+    6: NLRB Board decision
   # The lead's case type (MSPB: mspb_case_kinds and mspb_case_codes below, as the email shows them) in a few words
   # for the subject, short enough that "precedential MSPB decision on <words>" fits digest.SUBJECT_MAX_CHARS. A case
   # type not listed gives the label alone.
   subject_kinds:
+    unfair labor practice charge against an employer: a charge against an employer
+    unfair labor practice charge against a union: a charge against a union
+    union election petition: a union election petition
+    petition to remove a union: a petition to remove a union
+    employer's union election petition: an employer election petition
+    bargaining unit clarification: a bargaining unit question
     appeal of a removal, suspension or other adverse action: adverse action appeal
     appeal of a removal or demotion for poor performance: poor performance appeal
     whistleblower reprisal appeal: whistleblower appeal
@@ -186,6 +195,16 @@ text:
   dab_prefix: {dab: "DAB No. ", alj: "", council: ""}
 
   # MSPB case types: the mirror's label (its case_kind field) in plain words. A label not listed is shown as it is.
+  # NLRB case types: the two letters in an NLRB case number (06-CA-355351), in plain words, for the lead. Only the
+  # types whose meaning is certain; any other (CC, CD, CE, CP, UD, AC, ...) gives no case type.
+  nlrb_case_types:
+    CA: unfair labor practice charge against an employer
+    CB: unfair labor practice charge against a union
+    RC: union election petition
+    RD: petition to remove a union
+    RM: employer's union election petition
+    UC: bargaining unit clarification
+
   mspb_case_kinds:
     adverse action (ch. 75): appeal of a removal, suspension or other adverse action
     performance-based (ch. 43): appeal of a removal or demotion for poor performance

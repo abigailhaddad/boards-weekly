@@ -203,6 +203,14 @@ def flra_fsip_items(df: pd.DataFrame) -> list[Item]:
 # ---------- NLRB ----------
 
 NLRB_SECTIONS = TEXT["nlrb_sections"]
+NLRB_CASE_TYPES = TEXT["nlrb_case_types"]
+
+
+def nlrb_kind(case_number: str) -> str:
+    """The case type NLRB's case number carries ("06-CA-355351": CA, a charge against an employer), in plain words
+    (text.yaml nlrb_case_types); "" for a type not listed there."""
+    m = re.search(r"\b\d{2}-([A-Z]{2})-\d+", case_number or "")
+    return NLRB_CASE_TYPES.get(m.group(1), "") if m else ""
 
 
 def nlrb_items(df: pd.DataFrame) -> list[Item]:
@@ -218,7 +226,8 @@ def nlrb_items(df: pd.DataFrame) -> list[Item]:
             date=to_date(r.issuance_date), details=details,
             tier=6 if listing == "board" else None,
             cite=(clean(r.citation) if listing == "board" else "") or clean(r.case_number),
-            order={"board": 0, "unpublished": 1, "alj": 2}.get(listing, 3)))
+            order={"board": 0, "unpublished": 1, "alj": 2}.get(listing, 3),
+            about=[k] if (k := nlrb_kind(clean(r.case_number))) else []))
     return out
 
 
