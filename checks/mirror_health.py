@@ -67,7 +67,8 @@ KNOWN_GAPS = {
 
 
 # Sites that refuse every script, so their links can't be checked from here; listed as unchecked each week.
-NO_SCRIPTS = {"www.hhs.gov": "2026-12-04: answers 403 Access Denied to any script (Akamai), whatever the client",
+NO_SCRIPTS = {"www.dol.gov": "2026-12-25: refuses GitHub's runners; an ARB decision link opened in a browser that day",
+              "www.hhs.gov": "2026-12-04: answers 403 Access Denied to any script (Akamai), whatever the client",
               "www.flra.gov": "2026-12-04: answers 403 to GitHub's runners (the same block that stops the FLRA mirror's "
                               "refresh there); the links answer 200 from elsewhere"}
 
