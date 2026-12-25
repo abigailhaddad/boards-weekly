@@ -54,7 +54,7 @@ from .snapshot import file_exists, local_file
 from .text import YAML
 
 MODEL = "claude-sonnet-5-5"
-MAX_SUMMARIES = 40        # decisions summarized per week, most important first; the rest are plain lines
+MAX_SUMMARIES = 80        # decisions summarized per week, most important first; the rest are plain lines
 MAX_API_ERRORS = 3        # API errors in a row before the pass stops; the stopped decisions get one more pass
 RETRY_PAUSE = 60          # seconds before that second pass (a timeout streak is usually the API, briefly)
 MIN_TEXT_CHARS = 500      # shorter text is a stub (a cover page, an error page), not a decision
