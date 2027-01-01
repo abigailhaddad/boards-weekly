@@ -265,7 +265,8 @@ def arb_items(df: pd.DataFrame) -> list[Item]:
             details=join(t("arb_number", number=clean(r.arb_numbers)) if clean(r.arb_numbers) else "",
                          ARB_PROGRAMS.get(prog, prog), r.decision_title),
             tier=5 if clean(r.issued_by) == "ARB" else None,
-            cite=t("arb_number", number=clean(r.arb_numbers)) if clean(r.arb_numbers) else ""))
+            cite=t("arb_number", number=clean(r.arb_numbers)) if clean(r.arb_numbers) else "",
+            about=[ARB_PROGRAMS[prog]] if prog in ARB_PROGRAMS else []))
     return out
 
 

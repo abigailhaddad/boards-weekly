@@ -4,15 +4,17 @@ shown only if its checks passed; without any, the email is code only.
 The lead is picked by a fixed rule, in this order:
 
 1. a precedential MSPB decision (MSPB issues few, and they bind its judges);
-2. an unusually large batch: a board with at least BATCH_MIN listed decisions and at least BATCH_RATIO times its
-   typical week (decisions dated in the 26 weeks before the window, divided by 26);
-3. a Board-level decision, by tier: CBCA full-Board, HHS DAB Appellate Division, FLRA Authority, DOL ARB,
-   NLRB published Board decision;
+2. a Board-level decision, by tier: CBCA full-Board, HHS DAB Appellate Division, FLRA Authority, DOL ARB,
+   NLRB published Board decision. The first tier with a decision whose summary says it isn't routine; only when no
+   tier has one, the first tier with any decision;
+3. with no such decision, an unusually large batch: a board with at least BATCH_MIN listed decisions and at least
+   BATCH_RATIO times its typical week (decisions dated in the 26 weeks before the window, divided by 26). Until 2027 a
+   batch came second, and the Dec 25, 2026 email opened with "More decisions than usual", over every case in it;
 4. otherwise, the boards with new decisions, named.
 
-Within a tier, the decision with the latest date leads (ties: alphabetical by title); it is not listed again
-below. The lead sits under a "Top item" heading (rules 1-3; rule 4 is an opening line with no heading). The
-lead has at most one number. Headings have none.
+Within a tier, a decision whose summary says it isn't routine leads, an employee or union win or a remand first;
+then the latest date (ties: alphabetical by title). It is not listed again below.
+The lead sits under a "Top item" heading (rules 1-3; rule 4 is an opening line with no heading). The lead has at most one number. Headings have none.
 
 The subject is the topic's name and a short line from the lead (subject()): the lead decision's kind and the kind
 of case (never the case name, which names people), the board with the large batch, or the boards with new
@@ -90,28 +92,39 @@ def collapse(items: list[Item]) -> list[Item]:
     return sorted(out, key=sort_key)
 
 
-def pick_lead(weeks: list[BoardWeek]) -> dict:
+def pick_lead(weeks: list[BoardWeek], summaries: dict | None = None) -> dict:
+    """The lead by the module note's rule. Without summaries (before they are written, or when none passed its checks)
+    no decision is known to be more than routine, and the first tier with a decision leads."""
+    sums = summaries or {}
     items = [it for w in weeks for it in w.items]
     tier1 = [it for it in items if it.tier == 1]
     if tier1:
         return {"kind": "tier", "tier": 1, "items": tier1}
+    tiers = [(tier, found) for tier in (2, 3, 4, 5, 6) if (found := [it for it in items if it.tier == tier])]
+    # the Dec 25, 2026 week's one DAB appellate ruling denied a second request to lower a fine; the whistleblower remand
+    # (ARB, the next tier down) is the news
+    notable = [(n, xs) for n, xs in tiers if any(it.url in sums and not sums[it.url]["routine"] for it in xs)]
+    for tier, found in (notable or tiers)[:1]:
+        return {"kind": "tier", "tier": tier, "items": found}
     batches = [w for w in weeks if w.typical is not None and len(w.items) >= BATCH_MIN
                and len(w.items) >= BATCH_RATIO * max(w.typical, 1e-9)]
     if batches:
         w = max(batches, key=lambda w: (len(w.items) / max(w.typical, 1e-9), w.board.key))
         return {"kind": "batch", "board": w.board.key, "ratio": len(w.items) / max(w.typical, 1e-9)}
-    for tier in (2, 3, 4, 5, 6):
-        found = [it for it in items if it.tier == tier]
-        if found:
-            return {"kind": "tier", "tier": tier, "items": found}
     return {"kind": "list", "boards": [w.board.key for w in weeks if w.items]}
 
 
 def lead_top(lead: dict) -> Item | None:
-    """The decision the lead names: the latest in its tier (ties: alphabetical by title)."""
+    """The decision the lead names (the module note's order). body() puts the week's summaries in the lead, so the
+    subject and the email name the same one; before there are any, it is the latest in its tier."""
     if lead["kind"] != "tier":
         return None
-    return sorted(lead["items"], key=lambda it: (-(it.date.toordinal() if it.date else 0), it.title.lower()))[0]
+    sums = lead.get("summaries") or {}
+
+    def weight(it: Item) -> int:
+        s = sums.get(it.url)
+        return 2 if not s or s["routine"] else 0 if s["side"] in WIN_SIDES else 1
+    return sorted(lead["items"], key=lambda it: (weight(it), -(it.date.toordinal() if it.date else 0), it.title.lower()))[0]
 
 
 def cite_of(it: Item) -> str:
@@ -225,7 +238,9 @@ def body(weeks: list[BoardWeek], coverage: dict, end: dt.datetime, summaries: di
     for w in weeks:
         w.items = collapse(w.items)
     shown = [w for w in weeks if w.items]
-    lead = pick_lead(shown)
+    lead = pick_lead(shown, summaries)
+    if lead["kind"] == "tier":
+        lead["summaries"] = {it.url: summaries[it.url] for it in lead["items"] if it.url in summaries}
     # "Top item" heads a lead that is one decision or one board's batch; a lead that only names the boards with
     # new decisions is an opening line, not an item, so it gets no heading.
     parts = ([t("top_item")] if lead["kind"] in ("tier", "batch") else []) + [lead_text(lead, ref, summaries)]

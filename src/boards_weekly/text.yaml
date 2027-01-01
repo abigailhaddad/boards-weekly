@@ -93,6 +93,19 @@ text:
     Special Counsel stay request: Special Counsel stay
     Special Counsel corrective action: corrective action
     Special Counsel disciplinary action: disciplinary action
+    AIR21 whistleblower: a whistleblower complaint
+    STAA whistleblower: a whistleblower complaint
+    FRSA whistleblower: a whistleblower complaint
+    Sarbanes-Oxley whistleblower: a whistleblower complaint
+    ERA whistleblower: a whistleblower complaint
+    NTSSA whistleblower: a whistleblower complaint
+    Pipeline Safety whistleblower: a whistleblower complaint
+    Affordable Care Act whistleblower: a whistleblower complaint
+    Consumer Financial Protection Act whistleblower: a whistleblower complaint
+    Taxpayer First Act whistleblower: a whistleblower complaint
+    Davis-Bacon Act: Davis-Bacon Act wages
+    Service Contract Act: Service Contract Act wages
+    H-1B (labor condition application): an H-1B case
   subject_batch: "more {board} decisions than usual"   # {board}: the board's short name
   subject_list: "new decisions from {boards}"          # {boards}: short names
   subject_list_long: new decisions from several boards  # when the short names don't fit
@@ -248,6 +261,7 @@ text:
     PSI: Pipeline Safety whistleblower
     ACA: Affordable Care Act whistleblower
     CFP: Consumer Financial Protection Act whistleblower
+    TAX: Taxpayer First Act whistleblower
     DBA: Davis-Bacon Act
     SCA: Service Contract Act
     LCA: H-1B (labor condition application)
