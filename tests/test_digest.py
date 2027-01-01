@@ -31,12 +31,36 @@ def test_mspb_precedential_beats_everything():
     assert lead["kind"] == "tier" and lead["tier"] == 1
 
 
-def test_large_batch_beats_lower_tiers():
+def test_a_case_leads_before_a_large_batch():
+    """Dec 25, 2026: the email opened with "More decisions than usual from the Department of Labor Administrative Review
+    Board", over a whistleblower remand and a nurse unit's unlawful layoff."""
     many = [item("arb", None, f"case {i}") for i in range(12)]
     ws = [week("nlrb", [item("nlrb", 6, "N")]), week("arb", many, typical=2.0)]
-    lead = digest.pick_lead(ws)
+    assert digest.pick_lead(ws)["kind"] == "tier"
+    lead = digest.pick_lead(ws[1:])                  # no board-level decision at all: the batch is the news
     assert lead == {"kind": "batch", "board": "arb", "ratio": 6.0}
     assert "about six times" in digest.lead_text(lead, END.date())
+
+
+def test_the_lead_is_the_case_that_matters_not_the_newest():
+    """The newest decision can be a routine dismissal; the email and its subject must name the same case."""
+    a, b, c = (item("arb", 5, n) for n in ("A routine", "B agency win", "C remand"))
+    s = lambda side, routine: {"what_happened": f"{side}.", "crux": "Why.", "side": side, "routine": routine, "quotes": []}  # noqa: E731
+    sums = {a.url: s("agency or employer", True), b.url: s("agency or employer", False), c.url: s("sent back for more proceedings", False)}
+    text, lead = digest.body([week("arb", [a, b, c])], COVERED, END, sums)
+    assert digest.lead_top(lead) is c and "C remand" in text.split("\n\n")[1]
+
+
+def test_a_routine_ruling_does_not_lead_over_a_case_that_is_not():
+    """Dec 25, 2026: the highest tier's only decision denied a second request to lower a fine."""
+    dab, arb = item("dab", 3, "O D Inc."), item("arb", 5, "Whistleblower remand")
+    s = lambda side, routine: {"what_happened": "It ruled.", "crux": "Why.", "side": side, "routine": routine, "quotes": []}  # noqa: E731
+    ws = [week("dab", [dab]), week("arb", [arb])]
+    sums = {dab.url: s("agency or employer", True), arb.url: s("sent back for more proceedings", False)}
+    text, lead = digest.body(ws, COVERED, END, sums)
+    assert digest.lead_top(lead) is arb and text.index("Whistleblower remand") < text.index("O D Inc.")
+    sums[arb.url]["routine"] = True                  # all routine: the tier order, as before
+    assert digest.lead_top(digest.pick_lead(ws, sums)) is dab and digest.lead_top(digest.pick_lead(ws)) is dab
 
 
 def test_batch_needs_the_floor():
@@ -271,18 +295,18 @@ def test_subject_of_the_real_nov_27_lead():
 def test_every_listed_case_type_fits_and_every_mspb_type_is_listed():
     kinds = digest.TEXT["subject_kinds"]
     shown = list(digest.TEXT["mspb_case_kinds"].values()) + list(digest.TEXT["mspb_case_codes"].values()) + \
-        list(digest.TEXT["nlrb_case_types"].values())
+        list(digest.TEXT["nlrb_case_types"].values()) + list(digest.TEXT["arb_programs"].values())
     assert set(shown) == set(kinds)
-    nlrb = set(digest.TEXT["nlrb_case_types"].values())
+    nlrb, arb = set(digest.TEXT["nlrb_case_types"].values()), set(digest.TEXT["arb_programs"].values())
     for tier in range(1, 7):
         for about in kinds:
-            if (about in nlrb) != (tier == 6):
-                continue                       # NLRB case types lead only NLRB (tier 6) subjects, and MSPB's never do
+            if (about in nlrb) != (tier == 6) or (about in arb) != (tier == 5):
+                continue       # NLRB case types lead only NLRB (tier 6) subjects, the Labor Department's only tier 5
             it = item("mspb", tier, "Somebody v. Agency")
             it.about = [about]
             subj = digest.subject({"kind": "tier", "tier": tier, "items": [it]})
             assert len(subj) <= digest.SUBJECT_MAX_CHARS and "Somebody" not in subj
-            if tier == 1 or tier == 6:
+            if tier in (1, 5, 6):
                 assert subj.endswith(" on " + kinds[about]), subj
 
 

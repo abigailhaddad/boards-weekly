@@ -126,7 +126,8 @@ def build(end: dt.datetime, boards=BOARDS, out: Path | None = None, llm: LLMChec
     summaries.record(llm, sm)
     meta["summaries"], meta["summary_run"] = sm["records"], sm["run"]
     text, lead = digest.body(weeks, cov, end, sm["shown"])
-    meta["lead"] = {k: (v if k != "items" else [it.key for it in v]) for k, v in lead.items()}
+    meta["lead"] = {k: (v if k != "items" else [it.key for it in v]) for k, v in lead.items()
+                    if k != "summaries"}   # already in meta["summaries"]
     meta["collapsed"] = [{"kept": it.url, "also": it.also} for w in weeks for it in w.items if it.also]
     subj = digest.subject(lead)
     problems = digest.subject_problems(subj, lead)
